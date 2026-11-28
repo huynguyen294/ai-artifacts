@@ -259,7 +259,7 @@ describe("v2.1.0 release contract", () => {
     for (const document of [readme, architecture, components, instructions]) {
       expect(document).toContain("~/.ai-artifacts/conversation-registry/");
     }
-    expect(readme).toContain("MCP_VERSION = 13");
+    expect(readme).toContain("MCP_VERSION = 14");
     expect(readme).toContain("SKILL_VERSION = 5");
     expect(readme).toContain("~/.ai-artifacts/managed/integration-version.json");
     expect(readme).toContain("USER CUSTOM RULES");
@@ -274,7 +274,7 @@ describe("v2.1.0 release contract", () => {
     expect(philosophy).toContain("[Project instructions](INSTRUCTION.md)");
     expect(philosophy).toContain("../skills/create-review-artifact/SKILL.md");
     expect(philosophy).toContain("../skills/work-session/SKILL.md");
-    expect(instructions).toContain("numeric MCP version 13");
+    expect(instructions).toContain("numeric MCP version 14");
     expect(instructions).toContain("not SemVer");
     expect(architecture).toContain("Integration asset versioning and skill customization");
     expect(architecture).toContain("valid partial install");

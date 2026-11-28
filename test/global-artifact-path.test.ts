@@ -35,6 +35,8 @@ import {
 import {
   assertGlobalArtifactDirectory,
   assertManagedArtifactFilePath,
+  enforceOwnerOnlyDirectory,
+  enforceOwnerOnlyFile,
   ensureSafeGlobalArtifactDirectory,
   ensureSafeGlobalArtifactsRoot,
   ensureSafeManagedArtifactFile,
@@ -337,5 +339,117 @@ describe("global artifact path foundation", () => {
     expect(firstRoot).not.toBe(secondRoot);
     expect(firstRoot.startsWith(userHome)).toBe(true);
     expect(secondRoot.startsWith(secondHome)).toBe(true);
+  });
+});
+
+describe("POSIX owner-only permission enforcement", () => {
+  const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+
+  function setPlatform(platform: NodeJS.Platform): void {
+    Object.defineProperty(process, "platform", {
+      value: platform,
+      configurable: true,
+    });
+  }
+
+  function makeStat(options: { mode: number; isDirectory?: boolean; isFile?: boolean; isSymbolicLink?: boolean }) {
+    return {
+      mode: options.mode,
+      isDirectory: () => options.isDirectory ?? false,
+      isFile: () => options.isFile ?? false,
+      isSymbolicLink: () => options.isSymbolicLink ?? false,
+    } as unknown as Awaited<ReturnType<typeof fs.lstat>>;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (originalPlatformDescriptor) {
+      Object.defineProperty(process, "platform", originalPlatformDescriptor);
+    }
+  });
+
+  it("skips fs.chmod when directory and file already have exact 0700 / 0600 modes", async () => {
+    setPlatform("linux");
+    const lstatSpy = vi.spyOn(fs, "lstat")
+      .mockResolvedValueOnce(makeStat({ mode: 0o040700, isDirectory: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100600, isFile: true }));
+    const chmodSpy = vi.spyOn(fs, "chmod").mockResolvedValue(undefined);
+
+    await enforceOwnerOnlyDirectory("/tmp/example-dir");
+    await enforceOwnerOnlyFile("/tmp/example-dir/artifact.json");
+
+    expect(lstatSpy).toHaveBeenCalledTimes(2);
+    expect(chmodSpy).not.toHaveBeenCalled();
+  });
+
+  it("tightens permissive directory and file modes once via fs.chmod and skips chmod on subsequent calls", async () => {
+    setPlatform("linux");
+    const lstatSpy = vi.spyOn(fs, "lstat")
+      .mockResolvedValueOnce(makeStat({ mode: 0o040755, isDirectory: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o040700, isDirectory: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100644, isFile: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100600, isFile: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o040700, isDirectory: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100600, isFile: true }));
+    const chmodSpy = vi.spyOn(fs, "chmod").mockResolvedValue(undefined);
+
+    await enforceOwnerOnlyDirectory("/tmp/example-dir");
+    await enforceOwnerOnlyFile("/tmp/example-dir/artifact.json");
+    await enforceOwnerOnlyDirectory("/tmp/example-dir");
+    await enforceOwnerOnlyFile("/tmp/example-dir/artifact.json");
+
+    expect(chmodSpy).toHaveBeenCalledTimes(2);
+    expect(chmodSpy).toHaveBeenNthCalledWith(1, "/tmp/example-dir", OWNER_ONLY_DIRECTORY_MODE);
+    expect(chmodSpy).toHaveBeenNthCalledWith(2, "/tmp/example-dir/artifact.json", OWNER_ONLY_FILE_MODE);
+    expect(lstatSpy).toHaveBeenCalledTimes(6);
+  });
+
+  it("rejects symbolic links and wrong entry types before calling fs.chmod", async () => {
+    setPlatform("linux");
+    vi.spyOn(fs, "lstat")
+      .mockResolvedValueOnce(makeStat({ mode: 0o120777, isSymbolicLink: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o120777, isSymbolicLink: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100600, isFile: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o040700, isDirectory: true }));
+    const chmodSpy = vi.spyOn(fs, "chmod").mockResolvedValue(undefined);
+
+    await expect(enforceOwnerOnlyDirectory("/tmp/link-dir")).rejects.toThrow("UNSAFE_ARTIFACT_PERMISSIONS");
+    await expect(enforceOwnerOnlyFile("/tmp/link-file")).rejects.toThrow("UNSAFE_ARTIFACT_PERMISSIONS");
+    await expect(enforceOwnerOnlyDirectory("/tmp/file-not-dir")).rejects.toThrow("UNSAFE_ARTIFACT_PERMISSIONS");
+    await expect(enforceOwnerOnlyFile("/tmp/dir-not-file")).rejects.toThrow("UNSAFE_ARTIFACT_PERMISSIONS");
+    expect(chmodSpy).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(process.platform === "win32")("skips fs.chmod on a second pass over real POSIX inodes", async () => {
+    const tempDir = await makeTemporaryDirectory("agent-plus-posix-chmod-");
+    const targetDir = path.join(tempDir, "artifact-dir");
+    const targetFile = path.join(targetDir, "artifact.json");
+    await fs.mkdir(targetDir, { mode: 0o755 });
+    await fs.chmod(targetDir, 0o755);
+    await fs.writeFile(targetFile, "{}", { mode: 0o644 });
+    await fs.chmod(targetFile, 0o644);
+
+    const chmodSpy = vi.spyOn(fs, "chmod");
+    await enforceOwnerOnlyDirectory(targetDir);
+    await enforceOwnerOnlyFile(targetFile);
+    expect(chmodSpy).toHaveBeenCalledTimes(2);
+
+    await enforceOwnerOnlyDirectory(targetDir);
+    await enforceOwnerOnlyFile(targetFile);
+    expect(chmodSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("throws UNSAFE_ARTIFACT_PERMISSIONS if group/other bits remain after fs.chmod", async () => {
+    setPlatform("linux");
+    vi.spyOn(fs, "lstat")
+      .mockResolvedValueOnce(makeStat({ mode: 0o040755, isDirectory: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o040755, isDirectory: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100644, isFile: true }))
+      .mockResolvedValueOnce(makeStat({ mode: 0o100644, isFile: true }));
+    const chmodSpy = vi.spyOn(fs, "chmod").mockResolvedValue(undefined);
+
+    await expect(enforceOwnerOnlyDirectory("/tmp/stubborn-dir")).rejects.toThrow("UNSAFE_ARTIFACT_PERMISSIONS");
+    await expect(enforceOwnerOnlyFile("/tmp/stubborn-file")).rejects.toThrow("UNSAFE_ARTIFACT_PERMISSIONS");
+    expect(chmodSpy).toHaveBeenCalledTimes(2);
   });
 });
