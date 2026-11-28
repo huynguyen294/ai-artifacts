@@ -69,8 +69,14 @@ async function assertDirectoryEntry(directory: string): Promise<void> {
 
 export async function enforceOwnerOnlyDirectory(directory: string): Promise<void> {
   if (process.platform === "win32") return;
-  await fs.chmod(directory, OWNER_ONLY_DIRECTORY_MODE);
-  const stat = await fs.lstat(directory);
+  let stat = await fs.lstat(directory);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error("UNSAFE_ARTIFACT_PERMISSIONS: managed artifact directories must be owner-only.");
+  }
+  if ((stat.mode & 0o777) !== OWNER_ONLY_DIRECTORY_MODE) {
+    await fs.chmod(directory, OWNER_ONLY_DIRECTORY_MODE);
+    stat = await fs.lstat(directory);
+  }
   if (stat.isSymbolicLink() || !stat.isDirectory() || (stat.mode & 0o077) !== 0) {
     throw new Error("UNSAFE_ARTIFACT_PERMISSIONS: managed artifact directories must be owner-only.");
   }
@@ -93,8 +99,14 @@ export async function ensureManagedDirectory(directory: string): Promise<void> {
 
 export async function enforceOwnerOnlyFile(filePath: string): Promise<void> {
   if (process.platform === "win32") return;
-  await fs.chmod(filePath, OWNER_ONLY_FILE_MODE);
-  const stat = await fs.lstat(filePath);
+  let stat = await fs.lstat(filePath);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new Error("UNSAFE_ARTIFACT_PERMISSIONS: managed artifact files must be owner-only.");
+  }
+  if ((stat.mode & 0o777) !== OWNER_ONLY_FILE_MODE) {
+    await fs.chmod(filePath, OWNER_ONLY_FILE_MODE);
+    stat = await fs.lstat(filePath);
+  }
   if (stat.isSymbolicLink() || !stat.isFile() || (stat.mode & 0o077) !== 0) {
     throw new Error("UNSAFE_ARTIFACT_PERMISSIONS: managed artifact files must be owner-only.");
   }

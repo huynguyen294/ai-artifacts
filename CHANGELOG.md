@@ -4,6 +4,13 @@ All notable changes to the **AI Artifacts** (`agent-plus`) project will be docum
 
 Release history has been standardized and tracked starting from version **0.2.6**. Package builds prior to this version are not considered part of the official changelog.
 
+## [2.1.1] - Unreleased
+
+### Bug Fixes
+
+- Fixed an infinite sidebar refresh loop and high Extension Host CPU/RAM growth on Linux and WSL caused by unconditional `fs.chmod()` calls in `enforceOwnerOnlyDirectory()` and `enforceOwnerOnlyFile()` (`src/shared/artifact-validation.ts`). Both helpers now inspect `lstat()` first (rejecting symbolic links before any permission change) and invoke `fs.chmod()` only when the entry mode differs from `0700` / `0600`, preventing spurious `inotify` (`IN_ATTRIB`) watcher update loops on `Recent Artifacts` and `Sessions`.
+- Bumped numeric `MCP_VERSION` from `13` to `14` so automatic integration upgrade deploys the updated MCP runtime bundle (`ai-artifacts-review-mcp.mjs`) containing the POSIX `chmod` fix and keeps Work Sessions runtime verification in sync on upgrade.
+
 ## [2.1.0] - 2026-11-21
 
 ### MCP Metadata & Skill Guidance

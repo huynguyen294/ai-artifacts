@@ -199,7 +199,7 @@ describe("artifact schema v6 contract", () => {
 
 describe("integration version receipt schema v1 contract", () => {
   it("locks numeric bundled versions and accepts complete or partial receipts", () => {
-    expect(MCP_VERSION).toBe(13);
+    expect(MCP_VERSION).toBe(14);
     expect(CREATE_REVIEW_ARTIFACT_SKILL_VERSION).toBe(5);
     expect(WORK_SESSION_SKILL_VERSION).toBe(2);
     expect(SKILL_VERSION).toBe(5);
