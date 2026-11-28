@@ -60,14 +60,14 @@ Now that your conclusions are saved in artifacts and your rules are in **Instruc
 Read the Session Context and Instructions. Summarize where we are, then create an implementation-plan artifact for Phase 2 so I can review it.
 ```
 
-![Two agents join the same Work Session and report its progress and next steps](URL_TO_MULTI_AGENT_SESSION_CONTEXT_GIF)
+![Two agents join the same Work Session and report its progress and next steps](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/6tbaphe6tw334z2w3oa7.gif)
 _New agents join the same Work Session, read the shared context, and pick up right where the previous chat left off._
 
 **What happens next:**
 
 - The built-in Work Session skill loads your **Instructions** and the categorized catalog (`Working`, `References`, `Archived`).
 - The agent reads the relevant reference documents on demand—without you copying file paths or re-explaining your architecture.
-- It creates the *Phase 2 Implementation Plan* inside **`Working`** and opens the rendered **Preview UI** (tables, code, Mermaid) for your inline review.
+- It creates the _Phase 2 Implementation Plan_ inside **`Working`** and opens the rendered **Preview UI** (tables, code, Mermaid) for your inline review.
 - Once you refine the plan and click **Proceed**, the agent executes the approved changes immediately. When the phase is done, ask the agent to move the completed plan into **`Archived`** to keep **`Working`** focused.
 
 ---
@@ -82,6 +82,8 @@ When working on an important feature, you can connect a second AI client (for ex
 ```text
 Assess these review findings for validity, necessity, scope, and regression risk. Keep the original findings visible alongside your assessment in a review artifact and wait for my decision before applying any changes.
 ```
+
+![Image description](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/7ljmsqj5wcrrjsbytkc6.gif)
 
 3. **Decide in the Preview UI:** Open the assessment artifact in the **Preview UI** to read the original findings side by side with the assessment. Use inline comments to confirm which fixes you actually want, then let the agent apply only the approved changes.
 

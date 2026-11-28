@@ -1,4 +1,4 @@
-# This extension lets your AI agent create artifacts for plans, workarounds and designs in Cursor, Claude Code, Codex, Windsurf, GitHub Copilot, Cline and Antigravity
+# This extension lets your AI agent create artifacts for plans, workarounds and designs in Cursor, Codex and GitHub Copilot
 
 This guide uses an extension called AI Artifacts to let **Cursor, Claude Code, Codex, Windsurf, GitHub Copilot, Cline, or Antigravity** produce a plan, workaround note, or design as a separate document—an artifact—inside your IDE. Instead of scrolling through a narrow chat sidebar or reading raw Markdown syntax, you read a rendered preview (with formatted tables, syntax-highlighted code, and Mermaid diagrams), comment on exact passages, and send all feedback back in a single step.
 
@@ -17,7 +17,7 @@ Install **AI Artifacts** from the [VS Code Marketplace](https://marketplace.visu
 3. Restart your AI chat extension or agent, then start a **new** chat. A chat that was already open cannot load tools installed after it started.
 4. Run **AI Artifacts: Verify All Integrations**. The skill and the base runtime should both report **Ready**.
 
-![_Running AI Artifacts: Installer_](URL_TO_INSTALL_GIF)
+![_Running AI Artifacts: Installer_](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/yxpvhyccb075oax2k6qi.gif)
 
 ## Step 2: Ask the agent to create an artifact
 
@@ -93,7 +93,7 @@ The agent reads the saved state and reports the current review round. Reconnecti
 
 You can also browse and reopen recent documents directly from the **AI Artifacts** sidebar in the Activity Bar under **Recent Artifacts**.
 
-![_Reopening an artifact from Recent Artifacts in the AI Artifacts sidebar_](URL_TO_RECENT_ARTIFACTS_IMAGE)
+![_Reopening an artifact from Recent Artifacts in the AI Artifacts sidebar_](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/jis6xzotqldmlm16d49k.png)
 
 ## Step 7: Have a second AI review your plan
 

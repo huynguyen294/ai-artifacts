@@ -28,7 +28,7 @@ You can start a Work Session in two ways:
 
 If you do not need `Instructions`, `References`, or `Archived` zones yet, click the **Side Panel Toggle** button in the Session Manager header to collapse the right-hand panel.
 
-![Work Session Manager with the side panel collapsed showing the Working grid](URL_TO_COLLAPSED_SESSION_IMAGE)
+![Work Session Manager with the side panel collapsed showing the Working grid](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/rtaltmzkdvg29vpv42vn.png)
 _Collapse the side panel to turn the Work Session Manager into a focused, multi-column Working gallery._
 
 With the side panel hidden, the Session Manager acts as a clean visual dashboard for your session:

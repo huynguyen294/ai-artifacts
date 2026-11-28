@@ -1,6 +1,6 @@
-# Automated Multi-Agent Workflows with Waiting Room & Agent Handoffs
+# Automated Multi-Agent Workflows
 
-When you run a repeatable multi-agent process—such as one agent drafting or implementing a plan, a second agent reviewing the work for issues, and a third step assessing which findings are actually worth fixing—manually relaying messages between chats (*"Hey Reviewer, the author just finished updating the artifact, please check it now"*) quickly becomes tedious.
+When you run a repeatable multi-agent process—such as one agent drafting or implementing a plan, a second agent reviewing the work for issues, and a third step assessing which findings are actually worth fixing—manually relaying messages between chats (_"Hey Reviewer, the author just finished updating the artifact, please check it now"_) quickly becomes tedious.
 
 **AI Artifacts** lets participating agents coordinate handoffs inside a shared **Work Session** without you copying and pasting between chats. You define the roles, handoff rules, and approval checkpoints in **Session Instructions**, monitor standing waits in the **Waiting room**, and step in only where human judgment matters.
 
@@ -29,10 +29,12 @@ Because the built-in skills already know how to use the underlying tools, you ca
 # Session Workflow Instructions
 
 ## Roles
+
 - **Author / Implementer:** Drafts plans and documents in `Working`, evaluates review findings, and implements code changes ONLY after I click `Proceed`.
 - **Reviewer:** Checks the target artifact against the requirements and design in `References`, posts each finding as a comment on the artifact, and submits Review without modifying the document directly.
 
 ## Handoff & Assessment Rules
+
 1. When reviewing a draft artifact, the Author waits for review on that artifact while the Reviewer inspects it and submits Review.
 2. When the Author receives the Reviewer's feedback, do not apply every suggestion blindly. Create a `Review Assessment` artifact in `Working` that keeps the original findings alongside an assessment of each item's validity, necessity, scope, and risk.
 3. Stop and report to me so I can review the assessment in the Preview UI and decide which changes to apply.
@@ -57,7 +59,7 @@ With your workflow saved in **Instructions**, connect two AI chats (across the s
    You are the Reviewer. Review the active artifact in Working against our Session Context and References. Post each finding as a comment on that artifact, submit Review, and stop without editing the document.
    ```
 
-![The Reviewer submits artifact comments and the waiting agent receives the feedback](URL_TO_AGENT_REVIEW_HANDOFF_GIF)
+![The Reviewer submits artifact comments and the waiting agent receives the feedback](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/rc0zur38j2fk9ms1g8k4.gif)
 _One agent posts comments and submits Review on the artifact; the waiting agent receives the feedback automatically without copying between chats._
 
 **What happens next:**
@@ -66,7 +68,7 @@ _One agent posts comments and submits Review on the artifact; the waiting agent 
 - The **Author** receives the submitted comments immediately, refreshes the source artifact, and creates the **Review Assessment** artifact in **`Working`**.
 - You open the **Review Assessment** card in the **Preview UI** to read the Reviewer's original findings side by side with the Author's assessment—so you can approve only the changes that actually make sense.
 
-![The waiting agent creates a review assessment artifact in the Work Session](URL_TO_AGENT_REVIEW_ASSESSMENT_GIF)
+![The waiting agent creates a review assessment artifact in the Work Session](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/pa2uw4zl5x8i3tfkdfb3.gif)
 _Read the original findings and the assessment together in the Preview UI before deciding what to change._
 
 ---
@@ -94,9 +96,9 @@ When you want an agent to stay on standby across multiple tasks in a session—s
 
 You now have the complete **AI Artifacts** toolkit—from reviewing a single document to running coordinated multi-agent sessions:
 
-| Workflow | Best For | Guide |
-| :--- | :--- | :--- |
-| **1. Single-Document Review** | Reviewing one plan, design, or note in the rendered **Preview UI** with inline comments—or having a 2nd AI review your plan via **`Inspect artifact`**. | [Workflow Overview](https://dev.to/huynguyen294/tutorial-00-ai-artifacts-workflow-guide-when-to-use-what-2hjf) · [Part 01](https://dev.to/huynguyen294/this-extension-lets-your-ai-agent-create-artifacts-for-plans-workarounds-and-designs-in-cursor-19n3) |
-| **2. All Your Session’s Artifacts in One Place** | Storing, searching, and filtering multiple artifacts from one working session in a clean **`Working`** gallery (with the side panel collapsed). | [Part 02](https://dev.to/huynguyen294/organizing-work-sessions-from-simple-collections-to-shared-context-hlk) |
-| **3. Work at a Glance & Shared Context** | Seeing a larger feature at a glance across **`Working` / `References` / `Archived`** and continuing across fresh chats or different AI clients via **`Instructions`** and **`Connect`**. | [Part 02](https://dev.to/huynguyen294/organizing-work-sessions-from-simple-collections-to-shared-context-hlk) · [Part 03](https://dev.to/huynguyen294/cross-client-handoffs-reusable-context-across-ai-agents-40d9) |
-| **4. Automated Multi-Agent Workflows** | Letting connected agents hand off reviews and wake each other up through **`Instructions`** and the **`Waiting room`** while you keep final **`Proceed`** control. | **You are here (Part 04)** |
+| Workflow                                         | Best For                                                                                                                                                                                 | Guide                                                                                                                                                                                                                                                       |
+| :----------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Single-Document Review**                    | Reviewing one plan, design, or note in the rendered **Preview UI** with inline comments—or having a 2nd AI review your plan via **`Inspect artifact`**.                                  | [Workflow Overview](https://dev.to/huynguyen294/tutorial-00-ai-artifacts-workflow-guide-when-to-use-what-2hjf) · [Part 01](https://dev.to/huynguyen294/this-extension-lets-your-ai-agent-create-artifacts-for-plans-workarounds-and-designs-in-cursor-19n3) |
+| **2. All Your Session’s Artifacts in One Place** | Storing, searching, and filtering multiple artifacts from one working session in a clean **`Working`** gallery (with the side panel collapsed).                                          | [Part 02](https://dev.to/huynguyen294/organizing-work-sessions-from-simple-collections-to-shared-context-hlk)                                                                                                                                               |
+| **3. Work at a Glance & Shared Context**         | Seeing a larger feature at a glance across **`Working` / `References` / `Archived`** and continuing across fresh chats or different AI clients via **`Instructions`** and **`Connect`**. | [Part 02](https://dev.to/huynguyen294/organizing-work-sessions-from-simple-collections-to-shared-context-hlk) · [Part 03](https://dev.to/huynguyen294/cross-client-handoffs-reusable-context-across-ai-agents-40d9)                                         |
+| **4. Automated Multi-Agent Workflows**           | Letting connected agents hand off reviews and wake each other up through **`Instructions`** and the **`Waiting room`** while you keep final **`Proceed`** control.                       | **You are here (Part 04)**                                                                                                                                                                                                                                  |
