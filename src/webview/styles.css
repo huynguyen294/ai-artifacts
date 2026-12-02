@@ -4,6 +4,8 @@
   font-size: var(--vscode-font-size, 14px);
   color: var(--vscode-foreground);
   background: var(--vscode-editor-background);
+  --app-padding-inline: 20px;
+  --app-content-max-width: 1200px;
 }
 
 * {
@@ -12,6 +14,10 @@
 body {
   margin: 0;
   min-width: 0;
+}
+body:has(> #root[data-app="review"]),
+body:has(> #root[data-app="session"]) {
+  padding-inline: 0;
 }
 button,
 textarea {
@@ -27,6 +33,9 @@ button:disabled {
 
 .app-shell {
   min-height: 100vh;
+  max-width: calc(var(--app-content-max-width) + 2 * var(--app-padding-inline));
+  margin: 0 auto;
+  padding-inline: var(--app-padding-inline);
 }
 .topbar {
   position: sticky;
@@ -37,7 +46,7 @@ button:disabled {
   justify-content: space-between;
   gap: 24px;
   min-height: 52px;
-  padding: 10px 24px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--vscode-panel-border);
   background: color-mix(in srgb, var(--vscode-editor-background) 92%, transparent);
   backdrop-filter: blur(12px);
@@ -119,7 +128,7 @@ button:disabled {
 }
 
 .notice {
-  padding: 9px 24px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--vscode-panel-border);
   font-size: 12px;
 }
@@ -137,8 +146,7 @@ button:disabled {
   justify-content: space-between;
   gap: 8px;
   min-height: 40px;
-  padding: 12px;
-  padding-bottom: 0px;
+  padding: 12px 0 0;
   background: var(--vscode-editor-background);
 }
 .review-utility-bar-left,
@@ -316,7 +324,10 @@ button:disabled {
 
 .document-workspace {
   min-height: calc(100vh - 92px);
-  padding: 12px clamp(8px, 1.5vw, 20px) 48px;
+  padding: 12px 0 48px;
+}
+.document-workspace .artifact-document {
+  width: 100%;
 }
 .artifact-document {
   width: min(80rem, 100%);
@@ -727,13 +738,9 @@ button:disabled {
 @media (max-width: 900px) {
   .topbar {
     align-items: flex-start;
-    padding-inline: 16px;
   }
   .artifact-heading {
     min-width: 180px;
-  }
-  .document-workspace {
-    padding-inline: 12px;
   }
   .artifact-document {
     padding: 20px 16px 52px;
@@ -774,11 +781,11 @@ body:has(.session-app-container),
 .session-app-container {
   container-type: inline-size;
   container-name: sessionApp;
-  max-width: 1200px;
+  max-width: calc(var(--app-content-max-width) + 2 * var(--app-padding-inline));
   height: 100%;
   max-height: 100%;
   margin: 0 auto;
-  padding: 18px 0 0;
+  padding: 18px var(--app-padding-inline) 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;

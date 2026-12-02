@@ -441,6 +441,43 @@ export function App(props?: ReviewAppProps): ReactNode {
           <div className="topbar-actions">
             <div className="topbar-icon-actions">
               <button
+                ref={connectButtonRef}
+                className={`icon-button copy-button${connectPromptCopied ? " copied" : ""}`}
+                onClick={() => {
+                  vscode.postMessage({ type: "copyArtifactConnectPrompt" });
+                }}
+                aria-label={connectPromptCopied ? "Inspect prompt copied" : "Inspect artifact"}
+                title={connectPromptCopied ? "Inspect prompt copied" : "Inspect artifact"}
+              >
+                {connectPromptCopied ? (
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="m2.5 8 3.25 3.25 7.75-7.75"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="m6.1 9.9-1.2 1.2a2.83 2.83 0 0 1-4-4l2.2-2.2a2.83 2.83 0 0 1 4 0"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="m9.9 6.1 1.2-1.2a2.83 2.83 0 0 1 4 4l-2.2 2.2a2.83 2.83 0 0 1-4 0"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                    />
+                    <path d="m5.6 10.4 4.8-4.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  </svg>
+                )}
+              </button>
+              <button
                 className={`icon-button copy-button${copied ? " copied" : ""}`}
                 onClick={() => void copyMarkdown()}
                 aria-label={copied ? "Markdown copied" : "Copy Markdown"}
@@ -483,43 +520,6 @@ export function App(props?: ReviewAppProps): ReactNode {
                   />
                   <path d="M5 2.5v4h6v-4M5 13.5V9h6v4.5" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
                 </svg>
-              </button>
-              <button
-                ref={connectButtonRef}
-                className={`icon-button copy-button${connectPromptCopied ? " copied" : ""}`}
-                onClick={() => {
-                  vscode.postMessage({ type: "copyArtifactConnectPrompt" });
-                }}
-                aria-label={connectPromptCopied ? "Inspect prompt copied" : "Inspect artifact"}
-                title={connectPromptCopied ? "Inspect prompt copied" : "Inspect artifact"}
-              >
-                {connectPromptCopied ? (
-                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      d="m2.5 8 3.25 3.25 7.75-7.75"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      d="m6.1 9.9-1.2 1.2a2.83 2.83 0 0 1-4-4l2.2-2.2a2.83 2.83 0 0 1 4 0"
-                      stroke="currentColor"
-                      strokeWidth="1.2"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="m9.9 6.1 1.2-1.2a2.83 2.83 0 0 1 4 4l-2.2 2.2a2.83 2.83 0 0 1-4 0"
-                      stroke="currentColor"
-                      strokeWidth="1.2"
-                      strokeLinecap="round"
-                    />
-                    <path d="m5.6 10.4 4.8-4.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  </svg>
-                )}
               </button>
             </div>
             <button
