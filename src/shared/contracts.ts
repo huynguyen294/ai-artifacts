@@ -41,9 +41,9 @@ export const INTEGRATION_VERSION_SCHEMA_VERSION = 1 as const;
 export const INSTALLED_CLIENTS_SCHEMA_VERSION = 1 as const;
 export const UI_STATE_SCHEMA_VERSION = 1 as const;
 export const MCP_VERSION = 14 as const;
-export const CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 5 as const;
-export const WORK_SESSION_SKILL_VERSION = 2 as const;
-export const SKILL_VERSION = 5 as const;
+export const CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 6 as const;
+export const WORK_SESSION_SKILL_VERSION = 3 as const;
+export const SKILL_VERSION = 6 as const;
 export const MCP_CLIENT_IDS = [
   "copilot",
   "cursor",
@@ -523,7 +523,6 @@ export const sessionCatalogAvailableItemSchema = z
     artifactId: artifactIdSchema,
     title: z.string().min(1).max(200),
     kind: artifactKindSchema,
-    description: z.string(),
     artifactDirectory: z.string().min(1),
     artifactPath: z.string().min(1),
     updatedAt: z.string().datetime(),

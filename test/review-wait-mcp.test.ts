@@ -546,6 +546,8 @@ describe("artifact review MCP server v8", () => {
     expect(updateTool.inputSchema.properties).toHaveProperty("markdown");
     expect(updateTool.inputSchema.properties).toHaveProperty("sourcePath");
     expect(updateTool.inputSchema.properties).toHaveProperty("edits");
+    expect(updateTool.inputSchema.properties.edits.description).toContain("< ~40%");
+    expect(updateTool.inputSchema.properties.markdown.description).toContain(">= 40-50%");
     expect(updateTool.inputSchema.required).not.toContain("wait");
     expect(updateTool.inputSchema.properties).not.toHaveProperty("noWait");
     expect(updateTool.inputSchema.properties).not.toHaveProperty("artifactConversationId");

@@ -146,7 +146,7 @@ The skills must never directly create or edit artifact lifecycle files, includin
 
 **Responsibilities**
 
-- Expose one window resolver, six artifact lifecycle/read tools, and three Session tools (numeric MCP version 13):
+- Expose one window resolver, six artifact lifecycle/read tools, and three Session tools (numeric MCP version 14):
   - `resolve_artifact_window`
   - `create_artifact`
   - `wait_for_artifact_review`
@@ -208,9 +208,9 @@ This component has two cooperating halves.
 
 The VS Code extension publishes:
 
-- Canonical paths for currently open workspace folders.
+- Canonical paths for currently open workspace folders, resolved independently fail-closed (skipping non-`file` URI schemes and unresolvable folders with a warning without aborting snapshot publication).
 - Window focus state.
-- Active file and its owning workspace when available.
+- Active file and its owning workspace when available, matched by folder URI rather than array index (`null` if the active editor's folder fails resolution).
 - A unique extension-window instance ID.
 - Snapshot creation and expiration timestamps.
 
@@ -583,7 +583,7 @@ This layer is the protocol source of truth. A contract change must be propagated
 5. Every extension window observes the connection event, but only the matching `windowInstanceId` validates and opens the custom editor when enabled. The target may be unfocused; non-target windows remain silent. Provider, store, webview, and Markdown pipeline render and persist review comments as before.
 6. The user submits Review (`revise`), Proceed (`approve`), or Just save (`save`); the store creates `review-submission.json` exactly once.
 7. The waiting MCP validates and returns the exact handle/link, submission metadata and full comments document, including each comment's body and anchor. Submitted Review includes a round token and `nextAction.type: "process-review-feedback"`; this response contract is shared by waiting create/inspect/update and public wait, independently of client/model.
-8. For Review, the skill reads `comments.comments` directly and classifies feedback exactly as it does for chat escape: answer questions visibly, supply `edits[]`, `sourcePath`, or replacement `markdown` only when changes are requested, then call `update_artifact`, which waits by default. Non-waiting mode requires explicit user or workflow direction. Question-only Review omits content fields; feedback needing clarification is answered before consuming the token. Inspect remains available for explicit chat feedback and recovery.
+8. For Review, the skill reads `comments.comments` directly and classifies feedback exactly as it does for chat escape: answer questions visibly, supply `edits[]` (preferred when replaced `oldText` covers `< ~40%` of existing content), `sourcePath`, or replacement `markdown` (preferred for short files or `>= 40–50%` replacement) only when changes are requested, then call `update_artifact`, which waits by default. Non-waiting mode requires explicit user or workflow direction. Question-only Review omits content fields; feedback needing clarification is answered before consuming the token. Inspect remains available for explicit chat feedback and recovery.
 9. Proceed and Just save end the round without automatically advancing. For `plan`/`implementation-plan`, Proceed returns `execute-approved-plan` for immediate in-scope execution. Other kinds return `approved` for acknowledgment and conclusion without automatic implementation. Just save returns no `nextAction`; the skill asks for a destination and copies Markdown without executing proposed work. The artifact remains persistent and reconnectable.
 
 ### Chat escape flow
@@ -601,7 +601,7 @@ This layer is the protocol source of truth. A contract change must be propagated
 1. The user explicitly requests a concrete edit to an exact artifact in chat while its current round has no saved comments or submission.
 2. The skill calls `inspect_artifact` with `wait: false`, the exact handle/current expected round and `intent: "explicit-chat-update"`. Use takeover only when intentionally replacing a waiter for a waiting update; preserve it for `wait: false` update.
 3. The MCP validates the expected round and empty state, revalidating after takeover when requested, and returns a state-bound chat-update token.
-4. The skill supplies changed content via `edits[]`, `sourcePath`, or complete `markdown` to `update_artifact` with the requested wait mode.
+4. The skill supplies changed content via `edits[]` (when replaced `oldText` covers `< ~40%` of existing content), `sourcePath`, or complete `markdown` (for short files or `>= 40–50%` replacement) to `update_artifact` with the requested wait mode.
 5. The MCP rejects missing or unchanged content, otherwise commits transactionally and waits by default. `wait: false` returns a commit result while preserving an existing waiter.
 6. A pure reconnect never uses this intent and remains on the same round.
 
@@ -629,7 +629,7 @@ This layer is the protocol source of truth. A contract change must be propagated
 2. Start collects a title via native input, creates a default-type Session, and registers the current artifact in Working. After commit, opening the manager and copying its Connect prompt are separate actions. A post-commit open/copy failure retains the created Session and ID; it must not cause automatic duplicate creation.
 3. Sessions opens the sole v2 Session or lets the user select one. Legacy membership can be explicitly migrated from that flow. The former conversation artifacts drawer is removed.
 4. The manager uses `WorkSessionProvider` and `ConversationArtifactService` for metadata, Instructions, zones, and scoped refresh patches. Card navigation opens validated artifacts in the current window without changing connection or review lifecycle state.
-5. The manager's Connect prompt targets the exact Session ID. Join-only returns metadata, Instructions/path, and ordered catalogs. Join with artifact returns shared inspect output under `inspection` alongside `session`.
+5. The manager's Connect prompt targets the exact Session ID. Join-only returns metadata, Instructions/path, and ordered catalogs (omitting `description` snippets from `join_session` catalog items while keeping Session Manager UI card snippets separate via `WorkSessionArtifactRow`). Join with artifact returns shared inspect output under `inspection` alongside `session`.
 6. The Session skill follows section 1 freshness rules: read known exact Markdown paths on demand, refresh before latest/unknown/current-overview selection, replace catalog snapshots, and preserve review handles separately. Reference reading requires no takeover or waiter.
 
 ## 13. Responsibility matrix

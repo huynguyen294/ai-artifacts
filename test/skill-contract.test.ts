@@ -364,6 +364,8 @@ describe("create-review-artifact skill contract", () => {
     expect(skill).toContain("size/lines match the submitted `byteSize` and `lineCount`");
     expect(skill).toContain("fall back to `markdown` on `SOURCE_FILE_UNREADABLE` or `INVALID_ARTIFACT_INPUT`");
     expect(skill).toContain("`SOURCE_FILE_UNREADABLE`, `EDIT_TARGET_*`, or `INVALID_ARTIFACT_INPUT` with `reuseRoundToken: true`");
+    expect(skill).toContain("replaced `oldText` covers `< ~40%`");
+    expect(skill).toContain(">= 40–50%");
 
     expect(recovery).toContain("editIndex?: number");
     expect(recovery).toContain("matchedLines?: number[]");

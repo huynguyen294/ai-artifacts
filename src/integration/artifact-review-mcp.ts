@@ -3725,7 +3725,7 @@ async function handleRequest(message: JsonObject): Promise<void> {
                 type: "string",
                 minLength: 1,
                 maxLength: MAX_MARKDOWN_BYTES,
-                description: "Full replacement Markdown. Mutually exclusive with edits and sourcePath.",
+                description: "Full replacement Markdown (prefer over edits when replacing >= 40-50% of existing content). Mutually exclusive with edits and sourcePath.",
               },
               sourcePath: {
                 type: "string",
@@ -3737,7 +3737,7 @@ async function handleRequest(message: JsonObject): Promise<void> {
                 type: "array",
                 minItems: 1,
                 description:
-                  "Atomic search-and-replace edits on original-text coordinates. Mutually exclusive with markdown and sourcePath.",
+                  "Atomic search-and-replace edits on original-text coordinates (use when replaced oldText covers < ~40% of existing content). Mutually exclusive with markdown and sourcePath.",
                 items: {
                   type: "object",
                   properties: {

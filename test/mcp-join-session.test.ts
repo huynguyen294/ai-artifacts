@@ -375,6 +375,7 @@ describe("join_session MCP tool & proceed directives", () => {
     expect(joinResult.structuredContent.session.sessionId).toBe(session.sessionId);
     expect(joinResult.structuredContent.session.catalog.working.length).toBe(1);
     expect(joinResult.structuredContent.session.catalog.working[0].artifactId).toBe(artifact.artifactId);
+    expect(joinResult.structuredContent.session.catalog.working[0]).not.toHaveProperty("description");
 
     // Inspection handle shape (omits markdown, includes lineCount and byteSize)
     const inspection = joinResult.structuredContent.inspection;
