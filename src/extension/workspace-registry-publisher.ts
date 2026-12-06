@@ -24,32 +24,63 @@ export class WorkspaceRegistryPublisher implements vscode.Disposable {
 
   constructor() {
     this.subscriptions.push(
-      vscode.workspace.onDidChangeWorkspaceFolders(() => this.refresh()),
-      vscode.window.onDidChangeActiveTextEditor(() => this.refresh()),
-      vscode.window.onDidChangeWindowState(() => this.refresh()),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        void this.refresh();
+      }),
+      vscode.window.onDidChangeActiveTextEditor(() => {
+        void this.refresh();
+      }),
+      vscode.window.onDidChangeWindowState(() => {
+        void this.refresh();
+      }),
     );
-    this.heartbeat = setInterval(() => this.refresh(), WORKSPACE_REGISTRY_HEARTBEAT_MS);
+    this.heartbeat = setInterval(() => {
+      void this.refresh();
+    }, WORKSPACE_REGISTRY_HEARTBEAT_MS);
     this.heartbeat.unref?.();
     void pruneExpiredWorkspaceSnapshots().catch(() => {});
-    this.refresh();
+    void this.refresh();
   }
 
-  refresh(): void {
-    if (this.disposed) return;
+  refresh(): Promise<void> {
+    if (this.disposed) return this.publishing;
     this.publishing = this.publishing
       .catch(() => {})
       .then(async () => {
         const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
-        const folders = await Promise.all(
-          workspaceFolders.map((folder) => canonicalWorkspaceFolder(folder.uri.fsPath)),
+        const settledFolders = await Promise.all(
+          workspaceFolders.map(async (folder) => {
+            if (folder.uri.scheme !== "file") {
+              console.warn(
+                `Skipping non-file workspace folder from AI Artifacts workspace registry: ${folder.uri.toString()}`,
+              );
+              return null;
+            }
+            try {
+              const resolved = await canonicalWorkspaceFolder(folder.uri.fsPath);
+              return { uriKey: folder.uri.toString(), resolved };
+            } catch (error) {
+              console.warn(
+                `Skipping unresolvable workspace folder "${folder.uri.fsPath}" from AI Artifacts workspace registry:`,
+                error,
+              );
+              return null;
+            }
+          }),
         );
+        const folders: Array<{ path: string; realPath: string }> = [];
+        const resolvedByUri = new Map<string, { path: string; realPath: string }>();
+        for (const entry of settledFolders) {
+          if (!entry) continue;
+          folders.push(entry.resolved);
+          resolvedByUri.set(entry.uriKey, entry.resolved);
+        }
         const activeUri = vscode.window.activeTextEditor?.document.uri;
         const activeWorkspaceFolder =
           activeUri?.scheme === "file" ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined;
-        const activeFolderIndex = activeWorkspaceFolder
-          ? workspaceFolders.findIndex((folder) => folder.uri.toString() === activeWorkspaceFolder.uri.toString())
-          : -1;
-        const activeRoot = activeFolderIndex >= 0 ? folders[activeFolderIndex] : undefined;
+        const activeRoot = activeWorkspaceFolder
+          ? resolvedByUri.get(activeWorkspaceFolder.uri.toString())
+          : undefined;
         const now = Date.now();
         await publishWorkspaceSnapshot({
           schemaVersion: WORKSPACE_REGISTRY_SCHEMA_VERSION,
@@ -71,6 +102,7 @@ export class WorkspaceRegistryPublisher implements vscode.Disposable {
         }
       })
       .catch((error) => console.error("Publishing the AI Artifacts workspace registry failed:", error));
+    return this.publishing;
   }
 
   dispose(): void {

@@ -1,0 +1,1 @@
+- không trả về description của các artifact khi join session

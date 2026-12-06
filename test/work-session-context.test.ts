@@ -53,7 +53,7 @@ describe("resolveWorkSessionContext", () => {
     await fs.writeFile(path.join(artDir, ARTIFACT_MARKDOWN_FILE), markdownContent, "utf8");
   }
 
-  it("resolves session context, custom type label, instructions path, and zone catalog with descriptions", async () => {
+  it("resolves session context, custom type label, instructions path, and zone catalog without descriptions", async () => {
     const customType = await createSessionType("Architecture Review", { userHome: tempHome });
 
     const session = await createSession({
@@ -106,7 +106,7 @@ describe("resolveWorkSessionContext", () => {
       expect(workingItem.artifactId).toBe("art-work-1");
       expect(workingItem.title).toBe("Implementation Blueprint");
       expect(workingItem.kind).toBe("implementation-plan");
-      expect(workingItem.description).toContain("Overview This is the working plan for Phase 4.");
+      expect("description" in workingItem).toBe(false);
       expect(workingItem.artifactPath).toContain("art-work-1");
     }
 
@@ -118,7 +118,7 @@ describe("resolveWorkSessionContext", () => {
       expect(refItem.artifactId).toBe("art-ref-1");
       expect(refItem.title).toBe("System Architecture");
       expect(refItem.kind).toBe("design");
-      expect(refItem.description).toBe("Architectural Design Detailed boundaries and contracts.");
+      expect("description" in refItem).toBe(false);
     }
 
     const missingItem = context.catalog.references[1]!;
@@ -173,6 +173,37 @@ describe("resolveWorkSessionContext", () => {
     expect(context.catalog.working).toEqual([
       {
         artifactId: "art-dir-id",
+        unavailable: true,
+      },
+    ]);
+  });
+
+  it("marks artifact unavailable when artifact.json exists but artifact.md is missing", async () => {
+    const session = await createSession({
+      title: "Missing Markdown Session",
+      userHome: tempHome,
+    });
+
+    const artDir = path.join(artifactCollectionRoot({ userHome: tempHome }), "art-no-md");
+    await fs.mkdir(artDir, { recursive: true });
+    const manifest = {
+      schemaVersion: 6,
+      artifactId: "art-no-md",
+      title: "Missing Markdown Artifact",
+      kind: "note",
+      createdAt: "2026-05-01T10:00:00.000Z",
+      updatedAt: "2026-05-01T11:00:00.000Z",
+      reviewRound: 1,
+      reviewSessionId: "11111111-1111-4111-8111-111111111111",
+    };
+    await fs.writeFile(path.join(artDir, ARTIFACT_MANIFEST_FILE), JSON.stringify(manifest), "utf8");
+
+    await registerArtifactInSession(session.sessionId, "art-no-md", { userHome: tempHome });
+
+    const context = await resolveWorkSessionContext(session.sessionId, { userHome: tempHome });
+    expect(context.catalog.working).toEqual([
+      {
+        artifactId: "art-no-md",
         unavailable: true,
       },
     ]);

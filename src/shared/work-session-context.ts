@@ -27,7 +27,6 @@ import {
 } from "./artifact-validation";
 import { readSession, readSessionSummary, type WorkSessionSummary } from "./conversation-artifact-registry";
 import { listSessionTypes } from "./session-type-registry";
-import { extractMarkdownDescription } from "./markdown-description";
 
 export type ResolveSessionContextOptions = GlobalArtifactsRootOptions;
 
@@ -107,14 +106,11 @@ export async function resolveWorkSessionContext(
         canonicalDir,
         path.join(canonicalDir, ARTIFACT_MARKDOWN_FILE),
       );
-      const markdown = await fs.readFile(artifactPath, "utf8");
-      const description = extractMarkdownDescription(markdown);
 
       return {
         artifactId,
         title: manifest.title,
         kind: manifest.kind,
-        description,
         artifactDirectory: canonicalDir,
         artifactPath,
         updatedAt: manifest.updatedAt,

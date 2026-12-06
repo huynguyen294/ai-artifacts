@@ -120,6 +120,10 @@ describe("work-session skill contract", () => {
     );
 
     expect(skill).toContain("Each catalog has ordered `working`, `references`, and `archived` arrays");
+    expect(skill).toContain(
+      "An available item contains `artifactId`, `title`, `kind`, exact `artifactDirectory` and `artifactPath`, and artifact `updatedAt`",
+    );
+    expect(skill).not.toContain("Descriptions are snippets");
     expect(skill).toContain("unavailable: true");
     expect(skill).toContain("Session `updatedAt` is derived from createdAt and membership registeredAt");
     expect(skill).toContain("never use it alone to decide that those contents are unchanged");

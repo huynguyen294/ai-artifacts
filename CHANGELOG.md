@@ -4,17 +4,24 @@ All notable changes to the **AI Artifacts** (`agent-plus`) project will be docum
 
 Release history has been standardized and tracked starting from version **0.2.6**. Package builds prior to this version are not considered part of the official changelog.
 
-## [2.1.1] - Unreleased
+## [2.1.1] - 2026-12-06
 
 ### UI / Webview Improvements
 
 - Reordered the Artifact Review topbar icon buttons from left to right to **Inspect / Connect**, **Copy Markdown**, and **Just save** (`src/webview/ReviewApp.tsx`).
 - Synchronized horizontal outer padding (`20px`) and centered container width (`1200px` content area) between Artifact Review and Session Manager (`src/webview/styles.css`), removing double-padding against VS Code's default webview `body` padding and aligning the sticky topbar, utility bar, notice banner, and document card on the same vertical axes.
 
+### Improvements
+
+- Removed the `description` snippet field from `join_session` catalog items (`sessionCatalogAvailableItemSchema` and `resolveWorkSessionContext` in `src/shared/work-session-context.ts`) and skipped reading `artifact.md` content during catalog construction to reduce I/O and context token overhead, while retaining `ensureSafeManagedArtifactFile` validation so missing or unsafe `artifact.md` entries still resolve as `{ artifactId, unavailable: true }` and keeping UI Session Manager card snippets (`WorkSessionArtifactRow`) unchanged; synchronized `skills/work-session/SKILL.md`.
+- Added quantitative `oldText` replacement thresholds to `skills/create-review-artifact/SKILL.md` and `update_artifact` input schema descriptions (`src/integration/artifact-review-mcp.ts`): prefer `edits[]` when replaced `oldText` covers `< ~40%` of the existing file (independent of added `newText` length), and prefer full replacement `markdown` for short artifacts or when replacing `>= 40–50%` of existing content, preserving runtime behavior without server-side rejection.
+- Bumped numeric `CREATE_REVIEW_ARTIFACT_SKILL_VERSION` (`SKILL_VERSION`) from `5` to `6` and `WORK_SESSION_SKILL_VERSION` from `2` to `3` (alongside `MCP_VERSION = 14`) so automatic integration upgrade deploys the updated `create-review-artifact` and `work-session` skills on startup, and bumped `package.json` and root `package-lock.json` metadata to `2.1.1`.
+
 ### Bug Fixes
 
 - Fixed an infinite sidebar refresh loop and high Extension Host CPU/RAM growth on Linux and WSL caused by unconditional `fs.chmod()` calls in `enforceOwnerOnlyDirectory()` and `enforceOwnerOnlyFile()` (`src/shared/artifact-validation.ts`). Both helpers now inspect `lstat()` first (rejecting symbolic links before any permission change) and invoke `fs.chmod()` only when the entry mode differs from `0700` / `0600`, preventing spurious `inotify` (`IN_ATTRIB`) watcher update loops on `Recent Artifacts` and `Sessions`.
 - Bumped numeric `MCP_VERSION` from `13` to `14` so automatic integration upgrade deploys the updated MCP runtime bundle (`ai-artifacts-review-mcp.mjs`) containing the POSIX `chmod` fix and keeps Work Sessions runtime verification in sync on upgrade.
+- Fixed multi-root workspace registry heartbeat failures (`WINDOW_NOT_FOUND`) when an unrelated workspace folder is missing (`ENOENT`), inaccessible, or uses a non-`file` URI scheme (`src/extension/workspace-registry-publisher.ts`). Each workspace folder is now resolved independently fail-closed (skipping unresolvable or non-`file` folders with a warning without aborting `publishWorkspaceSnapshot`), `activeFile.workspaceRoot` is looked up by folder URI instead of raw array index, and windows whose folders all fail resolution still publish a valid schema-v2 snapshot with `folders: []` and `activeFile: null`.
 
 ## [2.1.0] - 2026-11-21
 
