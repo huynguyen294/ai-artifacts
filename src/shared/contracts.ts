@@ -40,6 +40,7 @@ export const DEFAULT_SESSION_TYPE_ID = "conversation" as const;
 export const INTEGRATION_VERSION_SCHEMA_VERSION = 1 as const;
 export const INSTALLED_CLIENTS_SCHEMA_VERSION = 1 as const;
 export const UI_STATE_SCHEMA_VERSION = 1 as const;
+export const ARTIFACT_SOURCE_SCHEMA_VERSION = 1 as const;
 export const MCP_VERSION = 14 as const;
 export const CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 6 as const;
 export const WORK_SESSION_SKILL_VERSION = 3 as const;
@@ -96,6 +97,26 @@ export const uiStateSchema = z
   })
   .strict();
 export type UiState = z.infer<typeof uiStateSchema>;
+
+export const artifactSourceSchema = z
+  .object({
+    schemaVersion: z.literal(ARTIFACT_SOURCE_SCHEMA_VERSION),
+    sourcePath: z.string().min(1),
+    lastSyncedSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+export type ArtifactSourceRecord = z.infer<typeof artifactSourceSchema>;
+
+export type ArtifactSourceLinkStatus = "synced" | "dirty" | "missing" | "unreadable";
+
+export type ArtifactSourceLinkState = {
+  sourcePath: string;
+  displayPath: string;
+  status: ArtifactSourceLinkStatus;
+  hasExternalConflict?: boolean;
+  updatedAt: string;
+};
 export const conversationNameSchema = z
   .string()
   .min(1)
@@ -334,6 +355,7 @@ export type ReviewState = {
     pinned: boolean;
     archivedAt?: string;
   };
+  sourceLink?: ArtifactSourceLinkState;
 };
 
 export const commentDraftSchema = z.object({
@@ -593,6 +615,7 @@ export const webviewToExtensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("restoreArtifact") }).strict(),
   z.object({ type: z.literal("renameArtifact") }).strict(),
   z.object({ type: z.literal("changeArtifactType") }).strict(),
+  z.object({ type: z.literal("saveArtifactToSource") }).strict(),
   z.object({ type: z.literal("ready") }),
 ]);
 
@@ -623,6 +646,17 @@ export type ExtensionToWebviewMessage =
       artifactId: string;
       title: string;
       kind: string;
+    }
+  | {
+      type: "artifactSourceLinkPatch";
+      artifactId: string;
+      sourceLink: ArtifactSourceLinkState | null;
+    }
+  | {
+      type: "saveSourceResult";
+      status: "saved" | "synced" | "cancelled" | "diff-opened" | "error";
+      message?: string;
+      sourceLink?: ArtifactSourceLinkState;
     }
   | { type: "artifactDeleted"; artifactId: string }
   | { type: "error"; message: string };
@@ -801,6 +835,7 @@ export type StandaloneArtifactHandleResult = ArtifactMetadataFields & {
   artifactLink: string;
   reviewSessionId: string;
   kind: string;
+  sourcePath?: string | undefined;
   connection?: ArtifactConnection | undefined;
   session: null;
 };
@@ -810,6 +845,7 @@ export type SessionArtifactHandleResult = ArtifactMetadataFields & {
   artifactLink: string;
   reviewSessionId: string;
   kind: string;
+  sourcePath?: string | undefined;
   artifactConversationId: string;
   conversationName?: string | undefined;
   session: SessionHandle;
@@ -819,6 +855,7 @@ export type SessionArtifactHandleResult = ArtifactMetadataFields & {
 export type ArtifactWaitReviewFields = ArtifactMetadataFields & {
   schemaVersion: typeof ARTIFACT_SCHEMA_VERSION;
   title?: string | undefined;
+  sourcePath?: string | undefined;
   commentsSha256: string;
   comments: CommentsDocument;
   decision: ReviewDecision;
@@ -850,6 +887,7 @@ export type StandaloneArtifactInspectionResult = ArtifactMetadataFields & {
   artifactLink: string;
   reviewSessionId: string;
   kind: string;
+  sourcePath?: string | undefined;
   manifest: ArtifactManifest;
   comments: CommentsDocument;
   commentsSha256: string;
@@ -866,6 +904,7 @@ export type SessionArtifactInspectionResult = ArtifactMetadataFields & {
   artifactLink: string;
   reviewSessionId: string;
   kind: string;
+  sourcePath?: string | undefined;
   artifactConversationId: string;
   conversationName?: string | undefined;
   manifest: ArtifactManifest;

@@ -17,7 +17,6 @@ import type {
   ExtensionToWebviewMessage,
   MarkdownBlock,
   ReviewComment,
-  ReviewDecision,
   ReviewState,
   SendStatus,
 } from "../shared/contracts";
@@ -28,7 +27,7 @@ import { SelectionCommentPopover, type SelectionDraft } from "./SelectionComment
 import { CommentDetailPopover } from "./CommentDetailPopover";
 import { CommentsDrawer } from "./CommentsDrawer";
 import { trapFocusInContainer } from "./focus-trap";
-import { deriveReviewActions } from "./review-actions";
+import { deriveReviewActions, deriveSaveSourceAction, type SubmitReviewDecision } from "./review-actions";
 
 function elementOf(node: Node): Element | null {
   return node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
@@ -143,12 +142,17 @@ export function App(props?: ReviewAppProps): ReactNode {
   const [activeComment, setActiveComment] = useState<{ id: string; anchor: HTMLElement }>();
   const [sendStatus, setSendStatus] = useState<SendStatus>("idle");
   const [sendMessage, setSendMessage] = useState<string>();
-  const [submittingDecision, setSubmittingDecision] = useState<ReviewDecision>();
+  const [submittingDecision, setSubmittingDecision] = useState<SubmitReviewDecision>();
+  const [isSavingSource, setIsSavingSource] = useState(false);
+  const [sourceSavedFeedback, setSourceSavedFeedback] = useState(false);
+  const [sourceNotice, setSourceNotice] = useState<string>();
   const [copied, setCopied] = useState(false);
   const [connectPromptCopied, setConnectPromptCopied] = useState(props?.initialConnectPromptCopied ?? false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [isDeleted, setIsDeleted] = useState(false);
   const reviewRoundRef = useRef<number | undefined>(undefined);
+  const sourceSavedTimerRef = useRef<number | undefined>(undefined);
+  const sourceNoticeTimerRef = useRef<number | undefined>(undefined);
   const generalFeedbackButtonRef = useRef<HTMLButtonElement>(null);
   const connectButtonRef = useRef<HTMLButtonElement>(null);
   const commentsButtonRef = useRef<HTMLButtonElement>(null);
@@ -220,6 +224,48 @@ export function App(props?: ReviewAppProps): ReactNode {
             },
           };
         });
+      } else if (message.type === "artifactSourceLinkPatch") {
+        setState((prev) => {
+          if (!prev || prev.artifact.artifactId !== message.artifactId) return prev;
+          if (!message.sourceLink) {
+            const { sourceLink: _removed, ...rest } = prev;
+            return rest;
+          }
+          return {
+            ...prev,
+            sourceLink: message.sourceLink,
+          };
+        });
+      } else if (message.type === "saveSourceResult") {
+        setIsSavingSource(false);
+        if (message.sourceLink) {
+          const nextLink = message.sourceLink;
+          setState((prev) => (prev ? { ...prev, sourceLink: nextLink } : prev));
+        }
+        if (message.status === "error") {
+          setError(message.message ?? "Failed to save artifact to file.");
+          return;
+        }
+        if (message.status === "saved" || message.status === "synced") {
+          setSourceSavedFeedback(true);
+          if (sourceSavedTimerRef.current !== undefined) {
+            window.clearTimeout(sourceSavedTimerRef.current);
+          }
+          sourceSavedTimerRef.current = window.setTimeout(() => {
+            setSourceSavedFeedback(false);
+            sourceSavedTimerRef.current = undefined;
+          }, 1600);
+        }
+        if (message.message) {
+          setSourceNotice(message.message);
+          if (sourceNoticeTimerRef.current !== undefined) {
+            window.clearTimeout(sourceNoticeTimerRef.current);
+          }
+          sourceNoticeTimerRef.current = window.setTimeout(() => {
+            setSourceNotice(undefined);
+            sourceNoticeTimerRef.current = undefined;
+          }, 3000);
+        }
       } else if (message.type === "artifactDeleted") {
         setIsDeleted(true);
         setIsRestoring(false);
@@ -230,7 +276,11 @@ export function App(props?: ReviewAppProps): ReactNode {
     };
     window.addEventListener("message", listener);
     vscode.postMessage({ type: "ready" });
-    return () => window.removeEventListener("message", listener);
+    return () => {
+      window.removeEventListener("message", listener);
+      if (sourceSavedTimerRef.current !== undefined) window.clearTimeout(sourceSavedTimerRef.current);
+      if (sourceNoticeTimerRef.current !== undefined) window.clearTimeout(sourceNoticeTimerRef.current);
+    };
   }, []);
 
   const blocksById = useMemo(() => new Map(state?.blocks.map((block) => [block.id, block]) ?? []), [state]);
@@ -318,9 +368,16 @@ export function App(props?: ReviewAppProps): ReactNode {
     setDrawerOpen(false);
   };
 
-  const submitDecision = (decision: ReviewDecision): void => {
+  const submitDecision = (decision: SubmitReviewDecision): void => {
     setSubmittingDecision(decision);
     vscode.postMessage({ type: "submitReview", decision });
+  };
+
+  const triggerSaveToSource = (): void => {
+    if (isSavingSource) return;
+    setIsSavingSource(true);
+    setError(undefined);
+    vscode.postMessage({ type: "saveArtifactToSource" });
   };
 
   const copyMarkdown = async (): Promise<void> => {
@@ -382,6 +439,12 @@ export function App(props?: ReviewAppProps): ReactNode {
     ...(submittingDecision ? { submittingDecision } : {}),
   });
   const isArchived = Boolean(state.uiState?.archivedAt);
+  const saveAction = deriveSaveSourceAction({
+    ...(state.sourceLink ? { sourceLink: state.sourceLink } : {}),
+    isSaving: isSavingSource,
+    savedFeedback: sourceSavedFeedback,
+    lifecycleReadOnly: state.lifecycle.readOnly || isArchived,
+  });
   const selectedComment = activeComment ? comments.find((comment) => comment.id === activeComment.id) : undefined;
   const blockedTitle = state.lifecycle.readOnly
     ? state.lifecycle.message
@@ -505,21 +568,69 @@ export function App(props?: ReviewAppProps): ReactNode {
                 )}
               </button>
               <button
-                className="icon-button copy-button"
-                disabled={actions.save.disabled}
-                aria-label={actions.save.label}
-                title={blockedTitle ?? actions.save.label}
-                onClick={() => submitDecision("save")}
+                type="button"
+                className={`icon-button copy-button save-source-button${saveAction.linked ? " is-linked" : ""}${saveAction.visualState === "dirty" ? " is-dirty" : ""}${saveAction.visualState === "missing" ? " is-missing" : ""}${saveAction.visualState === "saved" ? " copied" : ""}`}
+                disabled={saveAction.disabled}
+                aria-label={saveAction.label}
+                title={state.lifecycle.readOnly ? state.lifecycle.message : saveAction.tooltip}
+                onClick={triggerSaveToSource}
               >
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path
-                    d="M2.5 2.5h8.9l2.1 2.1v8.9h-11v-11Z"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M5 2.5v4h6v-4M5 13.5V9h6v4.5" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-                </svg>
+                {saveAction.visualState === "saved" ? (
+                  <svg data-icon="saved" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="m2.5 8 3.25 3.25 7.75-7.75"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : saveAction.linked ? (
+                  <svg data-icon="save-sync" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="M7.5 13.5h-5v-11h8.9l2.1 2.1V7"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M5 2.5v4h5.5v-4M5 13.5V9h3"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M14.2 10.6a2.35 2.35 0 0 0-4.1-.9M9.8 12.6a2.35 2.35 0 0 0 4.1.9"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M14.4 9.1v1.7h-1.7M9.6 14.1v-1.7h1.7"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <svg data-icon="save" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="M2.5 2.5h8.9l2.1 2.1v8.9h-11v-11Z"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M5 2.5v4h6v-4M5 13.5V9h6v4.5"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
               </button>
             </div>
             <button
@@ -542,9 +653,13 @@ export function App(props?: ReviewAppProps): ReactNode {
         )}
       </header>
 
-      {(error || sendMessage || state.lifecycle.message) && (
-        <div className={`notice ${sendStatus === "error" || error ? "error" : sendStatus}`}>
-          {error ?? sendMessage ?? state.lifecycle.message}
+      {(error || sourceNotice || sendMessage || state.lifecycle.message) && (
+        <div
+          className={`notice ${
+            sendStatus === "error" || error ? "error" : sourceNotice ? "submitted" : sendStatus
+          }`}
+        >
+          {error ?? sourceNotice ?? sendMessage ?? state.lifecycle.message}
         </div>
       )}
 

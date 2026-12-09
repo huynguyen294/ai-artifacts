@@ -19,6 +19,7 @@ import {
   ARTIFACT_CONNECTION_LOCK_FILE,
   ARTIFACT_MANIFEST_FILE,
   ARTIFACT_MARKDOWN_FILE,
+  ARTIFACT_SOURCE_FILE,
   ARTIFACT_UPDATE_LOCK_FILE,
   COMMENTS_FILE,
   OWNER_ONLY_DIRECTORY_MODE,
@@ -36,6 +37,7 @@ const MANAGED_ARTIFACT_FILES = new Set([
   ARTIFACT_UPDATE_LOCK_FILE,
   ARTIFACT_CONNECTION_FILE,
   ARTIFACT_CONNECTION_LOCK_FILE,
+  ARTIFACT_SOURCE_FILE,
 ]);
 const TRANSACTION_FILE_SUFFIX = /^\.(?:tmp|next|previous)-[a-zA-Z0-9_-]+$/;
 
@@ -341,6 +343,7 @@ export function artifactPaths(artifactDirectory: string): {
   commentsPath: string;
   submissionPath: string;
   connectionPath: string;
+  sourceLinkPath: string;
 } {
   return {
     manifestPath: path.join(artifactDirectory, ARTIFACT_MANIFEST_FILE),
@@ -348,5 +351,6 @@ export function artifactPaths(artifactDirectory: string): {
     commentsPath: path.join(artifactDirectory, COMMENTS_FILE),
     submissionPath: path.join(artifactDirectory, REVIEW_SUBMISSION_FILE),
     connectionPath: path.join(artifactDirectory, ARTIFACT_CONNECTION_FILE),
+    sourceLinkPath: path.join(artifactDirectory, ARTIFACT_SOURCE_FILE),
   };
 }

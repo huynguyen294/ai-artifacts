@@ -35,7 +35,7 @@
 3. **Choose what happens next:**
    - **Review** — Send questions and requested changes to the agent for another review round.
    - **Proceed** — Approve the plan and let the agent execute it.
-   - **Just save** — Save the document without executing the plan.
+   - **Save / Sync** — Save the Markdown to a file (or sync it to the linked file) without ending the review.
    - **Copy Markdown** — Copy the document’s Markdown to your clipboard.
 
 **Create an artifact**
@@ -297,7 +297,7 @@ Click a local file link in the review document to open it in the VS Code text ed
 4. **Submit your decision:**
    - **Review (Revise):** Sends your full batch comments and continuation instructions directly to the waiting AI, including after each advanced round. The agent answers questions in chat, updates the Markdown where changes were requested, and opens the next review round. If your comments only ask questions, the agent answers in chat and opens the next round without changing the document.
    - **Proceed:** Approves the artifact and concludes the review. For `plan` and `implementation-plan`, the agent starts carrying out the approved work immediately. For other artifact kinds, the agent acknowledges approval without automatically executing code.
-   - **Just save:** Saves the Markdown to a designated workspace path without executing code.
+   - **Save / Sync:** Saves the Markdown to a chosen file and links it, or syncs to the already linked file in one click, without ending the review or calling the agent.
    - **Copy Markdown:** Copies the document's Markdown to your clipboard without ending the review.
 
 > [!TIP]

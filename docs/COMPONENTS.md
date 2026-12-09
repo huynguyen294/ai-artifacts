@@ -4,7 +4,7 @@ This document describes the technical components in the current AI Artifacts rev
 
 It complements the existing documentation:
 
-- [PHILOSOPHY.md](./PHILOSOPHY.md) defines product intent, usage situations, UX principles, product boundaries, and the meaning of **Review**, **Proceed**, and **Just save**.
+- [PHILOSOPHY.md](./PHILOSOPHY.md) defines product intent, usage situations, UX principles, product boundaries, and the meaning of **Review**, **Proceed**, and **Save / Sync to file**.
 - [ARCHITECTURE.md](./ARCHITECTURE.md) defines the high-level topology, ownership boundaries, and safety constraints.
 - This file is the component-level responsibility reference: **which technical component is responsible for what**.
 
@@ -172,7 +172,7 @@ The skills must never directly create or edit artifact lifecycle files, includin
 - For explicit reconnect, re-evaluate target window routing and atomically commit a new revision/open-request ID without changing lifecycle state.
 - Grant in-memory, single-use, one-hour round tokens after submitted `revise` or a consumable chat inspection.
 - Bind tokens to artifact/session/round plus artifact, comments, and submission hashes/presence.
-- Transactionally preserve or update Markdown (via atomic `edits[]`, full `markdown`, or one-time `sourcePath` copy, preserving `roundToken` on pre-commit validation/match errors), increment `reviewRound`, reset comments, remove the previous submission, and wait for the next decision.
+- Transactionally preserve or update Markdown (via atomic `edits[]`, full `markdown`, or `sourcePath` copy that also updates `artifact-source.json`, preserving `roundToken` on pre-commit validation/match errors), increment `reviewRound`, reset comments, remove the previous submission, and wait for the next decision.
 - Consume the token only after a successful commit; leave a newly committed round detached if its waiter is cancelled.
 - Roll back a failed round transition.
 - Return additive machine-readable recovery metadata for token, round, state, waiter, transaction, Session, and window-selection failures while preserving readable error text.
@@ -254,6 +254,7 @@ Each artifact is a direct child of the global per-user collection:
 ├── review-submission.json   # exists after submission
 ├── artifact-connection.json # optional schema-v1 UI-routing state
 ├── artifact-ui-state.json # optional Pin/Archive state; archivedAt drives retention
+├── artifact-source.json   # optional schema-v1 linked source path & sync SHA-256
 ├── .artifact-connection.lock # temporary during create/reconnect routing commit
 └── .artifact-update.lock   # temporary during a round update
 
@@ -278,6 +279,7 @@ Each artifact is a direct child of the global per-user collection:
 | `review-submission.json` | Artifact Store; MCP (`write_artifact_feedback` for create-once `revise`) | Record the immutable `revise`, `approve`, or `save` decision for one round                         |
 | `artifact-connection.json` | MCP                                                      | Store only target window, connection revision, open-request ID, source, and timestamp              |
 | `artifact-ui-state.json` | Extension via user Pin/Archive/Restore actions | Optional Pin/Archive state; `archivedAt` starts retention, Restore removes it, and missing state means unarchived |
+| `artifact-source.json` | MCP (`create_artifact`/`update_artifact` with `sourcePath`) and Extension (`saveArtifactToSource`) | Optional schema-v1 linked repository `sourcePath` and `lastSyncedSha256` baseline |
 | `.artifact-connection.lock` | MCP                                                      | Serialize connection commits without changing lifecycle state                                      |
 | `.artifact-update.lock`  | MCP                                                        | Prevent readers from observing an incomplete multi-file update                                     |
 | `conversation.json`      | Shared registry via MCP creation or Extension metadata actions | Session v2 identity, title, typeId, createdAt; MCP registration does not rewrite metadata |
@@ -576,15 +578,15 @@ This layer is the protocol source of truth. A contract change must be propagated
 
 ### Default submission flow
 
-1. The skill prepares complete `markdown` or an existing UTF-8 `sourcePath` (one-time copy) and calls `create_artifact` with a suitable kind, title, and `wait: false`. Default routing targets the focused or sole live window.
+1. The skill prepares complete `markdown` or an existing UTF-8 `sourcePath` (copying content and linking `artifact-source.json`) and calls `create_artifact` with a suitable kind, title, and `wait: false`. Default routing targets the focused or sole live window.
 2. If multiple windows exist and none or multiple are focused, `create_artifact` returns `WINDOW_SELECTION_REQUIRED` with candidates and opaque tokens. The skill selects the best candidate or prompts the user, then retries with `connection: { targetMode: "explicit-window", selectionToken }`.
 3. The MCP creates the schema-v6 files and connection state under the global artifact directory and returns the exact handle/link and applicable Session/connection metadata.
 4. The skill retains that result and sends the artifact link, then calls `wait_for_artifact_review` on the exact handle and returned round unless creation without review was requested. Explicit `create_artifact(wait: true)` instead waits internally and must not be followed by a second wait after its review result. Public wait also supports wait-only/resume.
 5. Every extension window observes the connection event, but only the matching `windowInstanceId` validates and opens the custom editor when enabled. The target may be unfocused; non-target windows remain silent. Provider, store, webview, and Markdown pipeline render and persist review comments as before.
-6. The user submits Review (`revise`), Proceed (`approve`), or Just save (`save`); the store creates `review-submission.json` exactly once.
+6. The user submits Review (`revise`) or Proceed (`approve`) to advance/conclude the review (`review-submission.json` is created once; historical `save` submissions remain readable). Independently, the user can click **Save / Sync** in the Review UI at any time to save (`showSaveDialog`) or sync `artifact.md` directly back to its linked `sourcePath` via the Extension Host without affecting the review round or active waiter.
 7. The waiting MCP validates and returns the exact handle/link, submission metadata and full comments document, including each comment's body and anchor. Submitted Review includes a round token and `nextAction.type: "process-review-feedback"`; this response contract is shared by waiting create/inspect/update and public wait, independently of client/model.
 8. For Review, the skill reads `comments.comments` directly and classifies feedback exactly as it does for chat escape: answer questions visibly, supply `edits[]` (preferred when replaced `oldText` covers `< ~40%` of existing content), `sourcePath`, or replacement `markdown` (preferred for short files or `>= 40–50%` replacement) only when changes are requested, then call `update_artifact`, which waits by default. Non-waiting mode requires explicit user or workflow direction. Question-only Review omits content fields; feedback needing clarification is answered before consuming the token. Inspect remains available for explicit chat feedback and recovery.
-9. Proceed and Just save end the round without automatically advancing. For `plan`/`implementation-plan`, Proceed returns `execute-approved-plan` for immediate in-scope execution. Other kinds return `approved` for acknowledgment and conclusion without automatic implementation. Just save returns no `nextAction`; the skill asks for a destination and copies Markdown without executing proposed work. The artifact remains persistent and reconnectable.
+9. Proceed ends the round without automatically advancing. For `plan`/`implementation-plan`, Proceed returns `execute-approved-plan` for immediate in-scope execution. Other kinds return `approved` for acknowledgment and conclusion without automatic implementation. Historical Just save submissions conclude without `nextAction`. The artifact remains persistent and reconnectable.
 
 ### Chat escape flow
 

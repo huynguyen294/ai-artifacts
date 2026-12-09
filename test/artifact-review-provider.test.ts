@@ -1,13 +1,12 @@
 import { promises as fs, type Stats } from "node:fs";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  ArtifactSessionTarget,
-  ExtensionToWebviewMessage,
-  ReviewState,
-  WorkSession,
-} from "../src/shared/contracts";
+import { ArtifactStore } from "../src/extension/artifact-store";
+import { computeSourceSha256, readArtifactSourceRecord } from "../src/shared/artifact-source";
+import { ARTIFACT_SCHEMA_VERSION, type ArtifactSessionTarget, type ExtensionToWebviewMessage, type ReviewState, type WorkSession } from "../src/shared/contracts";
 
 const {
   executeCommandMock,
@@ -16,6 +15,8 @@ const {
   showErrorMessageMock,
   showQuickPickMock,
   showInputBoxMock,
+  showSaveDialogMock,
+  workspaceFoldersRef,
   writeTextMock,
   openExternalMock,
   showTextDocumentMock,
@@ -30,6 +31,8 @@ const {
   showErrorMessageMock: vi.fn(),
   showQuickPickMock: vi.fn(),
   showInputBoxMock: vi.fn<(_options?: any) => Promise<string | undefined>>(async () => undefined),
+  showSaveDialogMock: vi.fn<(_options?: any) => Promise<any>>(async () => undefined),
+  workspaceFoldersRef: { current: undefined as Array<{ uri: { fsPath: string } }> | undefined },
   writeTextMock: vi.fn(async () => undefined),
   openExternalMock: vi.fn(async () => true),
   showTextDocumentMock: vi.fn(async () => undefined),
@@ -84,8 +87,12 @@ vi.mock("vscode", () => ({
     showErrorMessage: showErrorMessageMock,
     showQuickPick: showQuickPickMock,
     showInputBox: showInputBoxMock,
+    showSaveDialog: showSaveDialogMock,
   },
   workspace: {
+    get workspaceFolders() {
+      return workspaceFoldersRef.current;
+    },
     onDidChangeTextDocument: () => ({ dispose: vi.fn() }),
     createFileSystemWatcher: () => ({
       onDidCreate: vi.fn(),
@@ -245,6 +252,7 @@ describe("ArtifactReviewProvider sessions transport (Chặng 3)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    workspaceFoldersRef.current = undefined;
     mockResolveWorkSessionSupport.mockResolvedValue({
       supported: true,
       requiredMcpVersion: 12,
@@ -972,5 +980,278 @@ describe("ArtifactReviewProvider sessions transport (Chặng 3)", () => {
       title: "Current Artifact Title",
       kind: "guide",
     });
+  });
+});
+
+describe("ArtifactReviewProvider Save / Sync to sourcePath (v2.2.0)", () => {
+  const tempDirs: string[] = [];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    showSaveDialogMock.mockReset().mockResolvedValue(undefined);
+    showWarningMessageMock.mockReset();
+    executeCommandMock.mockReset().mockResolvedValue(undefined);
+  });
+
+  afterEach(async () => {
+    workspaceFoldersRef.current = undefined;
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop()!;
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  async function createRealArtifactFixture(options?: {
+    markdown?: string;
+    decision?: "approve" | "revise";
+  }) {
+    const base = await mkdtemp(path.join(os.tmpdir(), "ai-artifacts-provider-sync-"));
+    tempDirs.push(base);
+    const userHome = path.join(base, "home");
+    const workspace = path.join(base, "workspace");
+    const artifactId = "artifact-sync-001";
+    const artifactDir = path.join(userHome, ".ai-artifacts", "artifacts", artifactId);
+    const artifactPath = path.join(artifactDir, "artifact.md");
+    await mkdir(artifactDir, { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    workspaceFoldersRef.current = [{ uri: { fsPath: workspace } }];
+
+    const markdown = options?.markdown ?? "# Sync Plan\n\nInitial content.\n";
+    const now = new Date().toISOString();
+    await writeFile(artifactPath, markdown, "utf8");
+    await writeFile(
+      path.join(artifactDir, "artifact.json"),
+      `${JSON.stringify(
+        {
+          schemaVersion: ARTIFACT_SCHEMA_VERSION,
+          kind: "implementation-plan",
+          artifactId,
+          title: "Sync Plan",
+          createdAt: now,
+          updatedAt: now,
+          reviewRound: 1,
+          reviewSessionId: "11111111-1111-4111-8111-111111111111",
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+
+    const store = new ArtifactStore(
+      artifactPath,
+      { userHome },
+      () => [workspace],
+    );
+    await store.load();
+    if (options?.decision === "approve") {
+      await store.submitReview("approve");
+    }
+
+    const provider = new ArtifactReviewProvider(
+      { extensionUri: { fsPath: "/ext" } } as any,
+      undefined,
+      undefined,
+      { userHome },
+    );
+    const { panel, sendMessage, postedMessages, disposePanel } = createFakePanel();
+    const document = {
+      uri: {
+        fsPath: artifactPath,
+        toString: () => pathToFileURL(artifactPath).toString(),
+      },
+    } as any;
+
+    await provider.resolveCustomTextEditor(document, panel);
+    await sendMessage({ type: "ready" });
+
+    const updateArtifactRound = async (nextMarkdown: string, nextRound: number) => {
+      const updatedAt = new Date().toISOString();
+      await writeFile(artifactPath, nextMarkdown, "utf8");
+      await writeFile(
+        path.join(artifactDir, "artifact.json"),
+        `${JSON.stringify(
+          {
+            schemaVersion: ARTIFACT_SCHEMA_VERSION,
+            kind: "implementation-plan",
+            artifactId,
+            title: "Sync Plan",
+            createdAt: now,
+            updatedAt,
+            reviewRound: nextRound,
+            reviewSessionId: "11111111-1111-4111-8111-111111111111",
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+      await writeFile(
+        path.join(artifactDir, "comments.json"),
+        `${JSON.stringify(
+          {
+            schemaVersion: ARTIFACT_SCHEMA_VERSION,
+            artifactId,
+            reviewRound: nextRound,
+            artifactSha256: computeSourceSha256(nextMarkdown),
+            comments: [],
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+      await rm(path.join(artifactDir, "review-submission.json"), { force: true });
+    };
+
+    return {
+      userHome,
+      workspace,
+      artifactDir,
+      artifactPath,
+      markdown,
+      store,
+      updateArtifactRound,
+      sendMessage,
+      postedMessages,
+      disposePanel,
+    };
+  }
+
+  it("opens showSaveDialog when unlinked, writes file + artifact-source.json without creating review-submission.json, and handles cancel", async () => {
+    const fx = await createRealArtifactFixture();
+    const targetFile = path.join(fx.workspace, "docs", "sync-plan.md");
+    await mkdir(path.dirname(targetFile), { recursive: true });
+
+    // 1. Cancel dialog
+    showSaveDialogMock.mockResolvedValueOnce(undefined);
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(fx.postedMessages).toContainEqual({ type: "saveSourceResult", status: "cancelled" });
+    expect(await readArtifactSourceRecord(fx.artifactDir, { userHome: fx.userHome })).toBeUndefined();
+
+    // 2. Confirm save dialog
+    showSaveDialogMock.mockResolvedValueOnce({ fsPath: targetFile });
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+
+    expect(await readFile(targetFile, "utf8")).toBe(fx.markdown);
+    const record = await readArtifactSourceRecord(fx.artifactDir, { userHome: fx.userHome });
+    expect(record).toMatchObject({
+      schemaVersion: 1,
+      sourcePath: targetFile,
+      lastSyncedSha256: computeSourceSha256(fx.markdown),
+    });
+    expect(fx.postedMessages).toContainEqual(
+      expect.objectContaining({
+        type: "saveSourceResult",
+        status: "saved",
+        sourceLink: expect.objectContaining({
+          sourcePath: targetFile,
+          displayPath: "docs/sync-plan.md",
+          status: "synced",
+        }),
+      }),
+    );
+    await expect(readFile(path.join(fx.artifactDir, "review-submission.json"), "utf8")).rejects.toThrow();
+    fx.disposePanel();
+  });
+
+  it("syncs 1-click when artifact changes without external conflict, even after Proceed submission", async () => {
+    const fx = await createRealArtifactFixture({ decision: "approve" });
+    const targetFile = path.join(fx.workspace, "docs", "sync-plan.md");
+    await mkdir(path.dirname(targetFile), { recursive: true });
+
+    showSaveDialogMock.mockResolvedValueOnce({ fsPath: targetFile });
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    showSaveDialogMock.mockClear();
+
+    // Simulate next round artifact edit (disk still matches lastSyncedSha256)
+    const v2Markdown = "# Sync Plan\n\nUpdated round 2 content.\n";
+    await fx.updateArtifactRound(v2Markdown, 2);
+
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(showSaveDialogMock).not.toHaveBeenCalled();
+    expect(showWarningMessageMock).not.toHaveBeenCalled();
+    expect(await readFile(targetFile, "utf8")).toBe(v2Markdown);
+    const record = await readArtifactSourceRecord(fx.artifactDir, { userHome: fx.userHome });
+    expect(record?.lastSyncedSha256).toBe(computeSourceSha256(v2Markdown));
+    expect(fx.postedMessages).toContainEqual(
+      expect.objectContaining({
+        type: "saveSourceResult",
+        status: "synced",
+      }),
+    );
+    fx.disposePanel();
+  });
+
+  it("handles external conflict with Open Diff, Overwrite, and Save As… choices", async () => {
+    const fx = await createRealArtifactFixture();
+    const targetFile = path.join(fx.workspace, "docs", "sync-plan.md");
+    await mkdir(path.dirname(targetFile), { recursive: true });
+    showSaveDialogMock.mockResolvedValueOnce({ fsPath: targetFile });
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+
+    // Modify both artifact and disk file independently
+    const v2Markdown = "# Sync Plan\n\nArtifact v2.\n";
+    const diskEdit = "# Sync Plan\n\nDisk external edit.\n";
+    await fx.updateArtifactRound(v2Markdown, 2);
+    await writeFile(targetFile, diskEdit, "utf8");
+
+    // 1. Open Diff does not overwrite disk file
+    showWarningMessageMock.mockResolvedValueOnce("Open Diff");
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(executeCommandMock).toHaveBeenCalledWith(
+      "vscode.diff",
+      expect.objectContaining({ fsPath: path.normalize(fx.artifactPath) }),
+      expect.objectContaining({ fsPath: path.normalize(targetFile) }),
+      expect.stringContaining("Sync Conflict:"),
+    );
+    expect(await readFile(targetFile, "utf8")).toBe(diskEdit);
+    expect(fx.postedMessages).toContainEqual(
+      expect.objectContaining({ type: "saveSourceResult", status: "diff-opened" }),
+    );
+
+    // 2. Overwrite replaces disk file and updates baseline SHA
+    showWarningMessageMock.mockResolvedValueOnce("Overwrite");
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(await readFile(targetFile, "utf8")).toBe(v2Markdown);
+    const record = await readArtifactSourceRecord(fx.artifactDir, { userHome: fx.userHome });
+    expect(record?.lastSyncedSha256).toBe(computeSourceSha256(v2Markdown));
+
+    // 3. Save As… on another conflict relinks to a new file
+    const secondTarget = path.join(fx.workspace, "docs", "sync-plan-v2.md");
+    await fx.updateArtifactRound("# Artifact v3\n", 3);
+    await writeFile(targetFile, "# External v3\n", "utf8");
+    showWarningMessageMock.mockResolvedValueOnce("Save As…");
+    showSaveDialogMock.mockResolvedValueOnce({ fsPath: secondTarget });
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(await readFile(secondTarget, "utf8")).toBe("# Artifact v3\n");
+    expect(await readFile(targetFile, "utf8")).toBe("# External v3\n");
+    const relinked = await readArtifactSourceRecord(fx.artifactDir, { userHome: fx.userHome });
+    expect(relinked?.sourcePath).toBe(secondTarget);
+    fx.disposePanel();
+  });
+
+  it("handles missing linked file with Recreate file when parent exists and Save As… when parent is gone", async () => {
+    const fx = await createRealArtifactFixture();
+    const nestedDir = path.join(fx.workspace, "nested");
+    const targetFile = path.join(nestedDir, "note.md");
+    await mkdir(nestedDir, { recursive: true });
+    showSaveDialogMock.mockResolvedValueOnce({ fsPath: targetFile });
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+
+    // Remove file only -> Recreate file
+    await rm(targetFile);
+    showWarningMessageMock.mockResolvedValueOnce("Recreate file");
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(await readFile(targetFile, "utf8")).toBe(fx.markdown);
+
+    // Remove entire parent folder -> offers Save As…
+    await rm(nestedDir, { recursive: true, force: true });
+    const fallbackTarget = path.join(fx.workspace, "fallback.md");
+    showWarningMessageMock.mockResolvedValueOnce("Save As…");
+    showSaveDialogMock.mockResolvedValueOnce({ fsPath: fallbackTarget });
+    await fx.sendMessage({ type: "saveArtifactToSource" });
+    expect(await readFile(fallbackTarget, "utf8")).toBe(fx.markdown);
+    fx.disposePanel();
   });
 });

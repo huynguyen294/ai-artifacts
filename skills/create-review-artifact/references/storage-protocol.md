@@ -12,11 +12,12 @@ Read this reference only when investigating persisted schemas or raw window-reso
   review-submission.json    # present only after submission
   artifact-connection.json  # optional window-routing state
   artifact-ui-state.json    # optional Pin/Archive state
+  artifact-source.json      # optional linked source path & sync SHA
 ```
 
 Schema v6 is the only supported lifecycle contract. Older schemas are unsupported and are not live-migrated. AI-authored feedback uses `write_artifact_feedback` via [AI-authored feedback](ai-feedback.md).
 
-`artifact.json` is schema-v6 and does not store workspace location: `{ schemaVersion: 6, kind, artifactId, title, createdAt, updatedAt, reviewRound, reviewSessionId }`. Optional `artifact-connection.json` is schema-v1 UI-routing state only: `{ schemaVersion, windowInstanceId, connectionRevision, openRequestId, source, updatedAt }`. `connectionRevision` orders successful commits and `openRequestId` deduplicates filesystem events.
+`artifact.json` is schema-v6 and does not store workspace location: `{ schemaVersion: 6, kind, artifactId, title, createdAt, updatedAt, reviewRound, reviewSessionId }`. Optional `artifact-connection.json` is schema-v1 UI-routing state only: `{ schemaVersion, windowInstanceId, connectionRevision, openRequestId, source, updatedAt }`. `connectionRevision` orders successful commits and `openRequestId` deduplicates filesystem events. Optional `artifact-source.json` is schema-v1 repository sync state (`{ schemaVersion: 1, sourcePath, lastSyncedSha256, updatedAt }`), created or updated only when `create_artifact`/`update_artifact` uses `sourcePath` or when the user saves/syncs via the Review UI **Save / Sync** button.
 
 ## Window resolution data
 

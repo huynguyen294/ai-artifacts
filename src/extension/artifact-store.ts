@@ -33,6 +33,7 @@ import {
   OWNER_ONLY_FILE_MODE,
   type GlobalArtifactsRootOptions,
 } from "../shared/artifact-files";
+import { resolveArtifactSourceLinkState } from "../shared/artifact-source";
 import { getArtifactUiState } from "./artifact-ui-state";
 
 function sha256(value: string): string {
@@ -214,10 +215,12 @@ export class ArtifactStore {
   readonly commentsPath: string;
   readonly submissionPath: string;
   private readonly globalRootOptions: GlobalArtifactsRootOptions;
+  private readonly getWorkspaceRoots: () => readonly string[];
 
   constructor(
     readonly artifactPath: string,
     globalRootOptions: GlobalArtifactsRootOptions = {},
+    getWorkspaceRoots: () => readonly string[] = () => [],
   ) {
     this.artifactDirectory = path.dirname(artifactPath);
     this.artifactId = path.basename(this.artifactDirectory);
@@ -226,6 +229,7 @@ export class ArtifactStore {
     this.commentsPath = files.commentsPath;
     this.submissionPath = files.submissionPath;
     this.globalRootOptions = globalRootOptions;
+    this.getWorkspaceRoots = getWorkspaceRoots;
   }
 
   async load(): Promise<ReviewState> {
@@ -296,6 +300,17 @@ export class ArtifactStore {
       uiStateData = undefined;
     }
 
+    let sourceLink;
+    try {
+      sourceLink = await resolveArtifactSourceLinkState(safeArtifactDirectory, artifactSha256, {
+        rootOptions: this.globalRootOptions,
+        workspaceRoots: this.getWorkspaceRoots(),
+      });
+    } catch (err) {
+      console.warn(`[ArtifactStore] Failed to read source link for ${artifact.artifactId}:`, err);
+      sourceLink = undefined;
+    }
+
     return {
       artifact,
       comments,
@@ -304,6 +319,7 @@ export class ArtifactStore {
       lifecycle: { readOnly: false },
       ...(submission ? { submission } : {}),
       ...(uiStateData ? { uiState: uiStateData } : {}),
+      ...(sourceLink ? { sourceLink } : {}),
     };
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveReviewActions } from "../src/webview/review-actions";
+import { deriveReviewActions, deriveSaveSourceAction } from "../src/webview/review-actions";
 
 describe("deriveReviewActions", () => {
   it("makes Proceed primary when there are no comments", () => {
@@ -46,5 +46,135 @@ describe("deriveReviewActions", () => {
       lifecycleReadOnly: true,
     });
     expect(Object.values(actions).every((action) => action.disabled)).toBe(true);
+  });
+});
+
+describe("deriveSaveSourceAction", () => {
+  const now = "2026-12-09T00:00:00.000Z";
+
+  it("describes unlinked save action", () => {
+    expect(
+      deriveSaveSourceAction({
+        isSaving: false,
+        savedFeedback: false,
+      }),
+    ).toEqual({
+      disabled: false,
+      linked: false,
+      visualState: "unlinked",
+      label: "Save Markdown to file…",
+      tooltip: "Save Markdown to file…",
+    });
+  });
+
+  it("describes synced, dirty, external conflict, missing, and unreadable linked states", () => {
+    const synced = deriveSaveSourceAction({
+      sourceLink: {
+        sourcePath: "/repo/docs/SPEC.md",
+        displayPath: "docs/SPEC.md",
+        status: "synced",
+        updatedAt: now,
+      },
+      isSaving: false,
+      savedFeedback: false,
+    });
+    expect(synced).toMatchObject({
+      disabled: false,
+      linked: true,
+      visualState: "synced",
+      tooltip: "Synced with docs/SPEC.md — Click to sync again",
+    });
+
+    const dirtyLocal = deriveSaveSourceAction({
+      sourceLink: {
+        sourcePath: "/repo/docs/SPEC.md",
+        displayPath: "docs/SPEC.md",
+        status: "dirty",
+        hasExternalConflict: false,
+        updatedAt: now,
+      },
+      isSaving: false,
+      savedFeedback: false,
+    });
+    expect(dirtyLocal).toMatchObject({
+      visualState: "dirty",
+      tooltip: "Unsynced changes — Click to sync to docs/SPEC.md",
+    });
+
+    const dirtyConflict = deriveSaveSourceAction({
+      sourceLink: {
+        sourcePath: "/repo/docs/SPEC.md",
+        displayPath: "docs/SPEC.md",
+        status: "dirty",
+        hasExternalConflict: true,
+        updatedAt: now,
+      },
+      isSaving: false,
+      savedFeedback: false,
+    });
+    expect(dirtyConflict).toMatchObject({
+      visualState: "dirty",
+      tooltip: "Linked file changed on disk — Click to sync or compare diff (docs/SPEC.md)",
+    });
+
+    const missing = deriveSaveSourceAction({
+      sourceLink: {
+        sourcePath: "/repo/docs/SPEC.md",
+        displayPath: "docs/SPEC.md",
+        status: "missing",
+        updatedAt: now,
+      },
+      isSaving: false,
+      savedFeedback: false,
+    });
+    expect(missing).toMatchObject({
+      visualState: "missing",
+      tooltip: "Linked file missing — Click to recreate or Save As… (docs/SPEC.md)",
+    });
+
+    const unreadable = deriveSaveSourceAction({
+      sourceLink: {
+        sourcePath: "/repo/docs/SPEC.md",
+        displayPath: "docs/SPEC.md",
+        status: "unreadable",
+        updatedAt: now,
+      },
+      isSaving: false,
+      savedFeedback: false,
+    });
+    expect(unreadable).toMatchObject({
+      visualState: "missing",
+      tooltip: "Linked file is unreadable or unsafe — Click to Save As… (docs/SPEC.md)",
+    });
+  });
+
+  it("handles saving, saved feedback, and lifecycleReadOnly states", () => {
+    expect(
+      deriveSaveSourceAction({
+        isSaving: true,
+        savedFeedback: false,
+      }),
+    ).toMatchObject({ disabled: true, label: "Saving…" });
+
+    expect(
+      deriveSaveSourceAction({
+        sourceLink: {
+          sourcePath: "/repo/docs/SPEC.md",
+          displayPath: "docs/SPEC.md",
+          status: "synced",
+          updatedAt: now,
+        },
+        isSaving: false,
+        savedFeedback: true,
+      }),
+    ).toMatchObject({ visualState: "saved", label: "Synced to docs/SPEC.md" });
+
+    expect(
+      deriveSaveSourceAction({
+        isSaving: false,
+        savedFeedback: false,
+        lifecycleReadOnly: true,
+      }),
+    ).toMatchObject({ disabled: true });
   });
 });

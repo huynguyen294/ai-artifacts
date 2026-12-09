@@ -31,6 +31,7 @@ export const ARTIFACT_UPDATE_LOCK_FILE = ".artifact-update.lock";
 export const ARTIFACT_CONNECTION_FILE = "artifact-connection.json";
 export const ARTIFACT_CONNECTION_LOCK_FILE = ".artifact-connection.lock";
 export const ARTIFACT_UI_STATE_FILE = "artifact-ui-state.json";
+export const ARTIFACT_SOURCE_FILE = "artifact-source.json";
 export const SESSION_UI_STATE_FILE = "session-ui-state.json";
 
 export const OWNER_ONLY_DIRECTORY_MODE = 0o700;
@@ -173,6 +174,16 @@ export function artifactUiStatePath(
   options: GlobalArtifactsRootOptions = {},
 ): string {
   return path.join(artifactDirectory(artifactId, options), ARTIFACT_UI_STATE_FILE);
+}
+
+/**
+ * Returns the artifact-source.json path for a specific artifact.
+ */
+export function artifactSourcePath(
+  artifactId: string,
+  options: GlobalArtifactsRootOptions = {},
+): string {
+  return path.join(artifactDirectory(artifactId, options), ARTIFACT_SOURCE_FILE);
 }
 
 /**

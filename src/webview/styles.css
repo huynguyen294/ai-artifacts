@@ -126,6 +126,17 @@ button:disabled {
 .copy-button.copied:hover {
   color: var(--vscode-testing-iconPassed);
 }
+.save-source-button {
+  position: relative;
+}
+.save-source-button.is-dirty,
+.save-source-button.is-dirty:hover:not(:disabled) {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-editorWarning-foreground));
+}
+.save-source-button.is-missing,
+.save-source-button.is-missing:hover:not(:disabled) {
+  color: var(--vscode-editorWarning-foreground, var(--vscode-errorForeground));
+}
 
 .notice {
   padding: 9px 12px;

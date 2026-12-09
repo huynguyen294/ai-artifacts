@@ -30,6 +30,11 @@ import {
   type ReadArtifactOptions,
 } from "../shared/artifact-markdown-read";
 import {
+  assertSafeArtifactSourceTargetPath,
+  readArtifactSourceRecord,
+  writeArtifactSourceRecord,
+} from "../shared/artifact-source";
+import {
   ArtifactWriteError,
   applyArtifactMarkdownEdits,
   readValidatedArtifactSourceFile,
@@ -67,6 +72,7 @@ import {
   type ArtifactConversationMetadata,
   type ArtifactManifest,
   type ArtifactMetadataFields,
+  type ArtifactSourceRecord,
   type CommentsDocument,
   type ExplicitWindowConnectionInput,
   type ReconnectConnectionInput,
@@ -163,6 +169,7 @@ type ArtifactContext = ArtifactMetadataFields & {
   manifestPath: string;
   commentsPath: string;
   submissionPath: string;
+  sourceLink?: ArtifactSourceRecord | undefined;
 };
 
 type ReviewWaitResult = ArtifactMetadataFields & {
@@ -680,6 +687,7 @@ type CreateArtifactInput = OptionalConversationInput & {
   title: string;
   kind: string;
   markdown: string;
+  sourcePath?: string | undefined;
   wait: boolean;
   connection?: ExplicitWindowConnectionInput;
 };
@@ -869,6 +877,17 @@ async function persistArtifact(
       }
       await writeNewManagedFile(safeArtifactDirectory, files.artifactPath, input.markdown);
       await writeNewManagedFile(safeArtifactDirectory, files.commentsPath, `${JSON.stringify(comments, null, 2)}\n`);
+      if (input.sourcePath !== undefined) {
+        await writeArtifactSourceRecord(
+          safeArtifactDirectory,
+          {
+            sourcePath: input.sourcePath,
+            lastSyncedSha256: sha256(input.markdown),
+            updatedAt: createdAt,
+          },
+          rootOptions,
+        );
+      }
       if (process.env.NODE_ENV === "test" && process.env.CODEX_ARTIFACTS_TEST_FAIL_CREATE === "at-conversation") {
         throw new ConversationRegistryError("Injected conversation registration failure.");
       }
@@ -966,14 +985,24 @@ async function createArtifact(parsed: CreateArtifactParsedArguments): Promise<{
   conversation: WorkSessionSummary | undefined;
   session: SessionHandle | null;
 }> {
-  const markdown =
-    parsed.sourcePath !== undefined
-      ? await readValidatedArtifactSourceFile(parsed.sourcePath)
-      : parsed.markdown!;
+  let validatedSourcePath: string | undefined;
+  let markdown: string;
+  if (parsed.sourcePath !== undefined) {
+    try {
+      validatedSourcePath = await assertSafeArtifactSourceTargetPath(parsed.sourcePath, globalRootOptions());
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new ArtifactWriteError("INVALID_ARTIFACT_INPUT", detail);
+    }
+    markdown = await readValidatedArtifactSourceFile(validatedSourcePath);
+  } else {
+    markdown = parsed.markdown!;
+  }
   const input: CreateArtifactInput = {
     title: parsed.title,
     kind: parsed.kind,
     markdown,
+    ...(validatedSourcePath !== undefined ? { sourcePath: validatedSourcePath } : {}),
     wait: parsed.wait,
     ...(parsed.connection ? { connection: parsed.connection } : {}),
     ...(parsed.artifactConversationId ? { artifactConversationId: parsed.artifactConversationId } : {}),
@@ -1073,6 +1102,15 @@ async function loadArtifactContext(rawDirectory: unknown): Promise<ArtifactConte
     throw error;
   }
   const metrics = computeMarkdownMetrics(markdown);
+  let sourceLink: ArtifactSourceRecord | undefined;
+  try {
+    sourceLink = await readArtifactSourceRecord(artifactDirectory, globalRootOptions());
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("UNSAFE_ARTIFACT_PATH:")) {
+      throw error;
+    }
+    sourceLink = undefined;
+  }
   return {
     artifactDirectory,
     artifactId: manifest.artifactId,
@@ -1084,6 +1122,7 @@ async function loadArtifactContext(rawDirectory: unknown): Promise<ArtifactConte
     markdown,
     manifest,
     ...files,
+    ...(sourceLink ? { sourceLink } : {}),
   };
 }
 
@@ -1608,10 +1647,12 @@ function grantSubmittedRound(
   roundTokenSource?: "submitted-review";
   artifactUrl?: string;
   artifactLink?: string;
+  sourcePath?: string;
 } {
   const artifactUrl = toArtifactFileUrl(context.artifactPath);
   const artifactLink = formatArtifactLink(result.title ?? context.manifest.title, artifactUrl);
-  if (result.decision !== "revise") return { ...result, artifactUrl, artifactLink };
+  const sourceField = context.sourceLink?.sourcePath ? { sourcePath: context.sourceLink.sourcePath } : {};
+  if (result.decision !== "revise") return { ...result, ...sourceField, artifactUrl, artifactLink };
   pruneRoundGrants();
   const roundToken = randomUUID();
   roundGrants.set(roundToken, {
@@ -1626,7 +1667,7 @@ function grantSubmittedRound(
     submissionSha256: result.submissionSha256,
     expiresAt: Date.now() + ROUND_TOKEN_TTL_MS,
   });
-  return { ...result, roundToken, roundTokenSource: "submitted-review", artifactUrl, artifactLink };
+  return { ...result, ...sourceField, roundToken, roundTokenSource: "submitted-review", artifactUrl, artifactLink };
 }
 
 function grantInspectedRound(
@@ -1785,6 +1826,7 @@ type BaseArtifactHandle = ArtifactMetadataFields & {
   artifactLink: string;
   reviewSessionId: string;
   kind: string;
+  sourcePath?: string | undefined;
   artifactConversationId?: string | undefined;
   conversationName?: string | undefined;
   connection?: ArtifactConnection | undefined;
@@ -1819,6 +1861,7 @@ function artifactHandle(
     lineCount: context.lineCount,
     byteSize: context.byteSize,
     kind: context.manifest.kind,
+    ...(context.sourceLink?.sourcePath ? { sourcePath: context.sourceLink.sourcePath } : {}),
     ...(convId
       ? {
           artifactConversationId: convId,
@@ -2830,6 +2873,7 @@ async function handleUpdateTool(id: unknown, args: JsonObject | undefined): Prom
       );
     }
 
+    let validatedSourcePath: string | undefined;
     let nextMarkdown: string;
     if (providedBranches === 0) {
       if (grant.source === "chat-update") {
@@ -2842,7 +2886,13 @@ async function handleUpdateTool(id: unknown, args: JsonObject | undefined): Prom
     } else if (rawMarkdown !== undefined) {
       nextMarkdown = validateMarkdownContent(rawMarkdown, "markdown");
     } else if (rawSourcePath !== undefined) {
-      nextMarkdown = await readValidatedArtifactSourceFile(rawSourcePath);
+      try {
+        validatedSourcePath = await assertSafeArtifactSourceTargetPath(rawSourcePath, globalRootOptions());
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new ArtifactWriteError("INVALID_ARTIFACT_INPUT", detail);
+      }
+      nextMarkdown = await readValidatedArtifactSourceFile(validatedSourcePath);
     } else {
       const edited = applyArtifactMarkdownEdits(inspection.markdown, rawEdits);
       nextMarkdown = validateMarkdownContent(edited, "updated markdown");
@@ -2907,6 +2957,18 @@ async function handleUpdateTool(id: unknown, args: JsonObject | undefined): Prom
     claimedRoundTokens.delete(roundToken);
     claimedToken = undefined;
     committedReviewRound = committed.manifest.reviewRound;
+    if (validatedSourcePath !== undefined) {
+      await writeArtifactSourceRecord(
+        context.artifactDirectory,
+        {
+          sourcePath: validatedSourcePath,
+          lastSyncedSha256: committed.artifactSha256,
+          updatedAt: committed.manifest.updatedAt,
+        },
+        globalRootOptions(),
+      );
+    }
+    const effectiveSourcePath = validatedSourcePath ?? context.sourceLink?.sourcePath;
 
     if (process.env.NODE_ENV === "test" && process.env.CODEX_ARTIFACTS_TEST_FAIL_UPDATE === "after-commit") {
       throw new Error("Injected failure after round commit.");
@@ -2926,6 +2988,7 @@ async function handleUpdateTool(id: unknown, args: JsonObject | undefined): Prom
         byteSize: committed.byteSize,
         kind: committed.manifest.kind,
         title: committed.manifest.title,
+        ...(effectiveSourcePath ? { sourcePath: effectiveSourcePath } : {}),
         waited: false,
       }));
       return;
@@ -3370,7 +3433,7 @@ async function handleRequest(message: JsonObject): Promise<void> {
         "- Call create_artifact directly by default and use resolve_artifact_window for optional discovery. Share the returned artifact link before a separate review wait. Use inspect_artifact without waiting for pure inspection or reconnect. Use read_artifact when native reading of artifactPath is unavailable or an outline is needed. Wait only when review is intended. Do not add a second wait to a completed waiting call or automatically wait after a non-waiting commit. Use takeover only when the workflow calls for replacing an existing waiter.",
         "- In an active Work Session, pass artifactConversationId to create or inspect unless standalone is requested. Use join_session for full Session context. A Session waiter request does not authorize plan execution.",
         "- Read feedback at comments.comments. Answer questions in chat before updating and keep review responses in chat. Omit content for question-only feedback. Update via edits, sourcePath, or markdown only for requested changes and leave the round unchanged while clarifying.",
-        "- Treat a successful top-level decision from a review call as the decision result. Follow nextAction. Execute an approved plan or implementation-plan in the same turn only on execute-approved-plan. Other approvals conclude review. Just save concludes review without execution. A saved inspection submission or a waited=false commit does not authorize execution. Follow recovery hints and never replay an uncertain commit.",
+        "- Treat a successful top-level decision from a review call as the decision result. Follow nextAction. Execute an approved plan or implementation-plan in the same turn only on execute-approved-plan. Other approvals conclude review. A legacy save submission concludes review without execution. A saved inspection submission or a waited=false commit does not authorize execution. Follow recovery hints and never replay an uncertain commit.",
       ].join("\n"),
     });
     return;
@@ -3421,7 +3484,7 @@ async function handleRequest(message: JsonObject): Promise<void> {
                 type: "string",
                 minLength: 1,
                 description:
-                  "OS absolute path to an existing UTF-8 text file (<= 2 MiB) copied once into the artifact. Mutually exclusive with markdown.",
+                  "OS absolute path to an existing UTF-8 text file (<= 2 MiB) copied into the artifact and linked for Review UI sync. Mutually exclusive with markdown.",
               },
               wait: {
                 type: "boolean",
@@ -3467,7 +3530,7 @@ async function handleRequest(message: JsonObject): Promise<void> {
           name: WAIT_TOOL_NAME,
           title: "Wait for artifact review",
           description:
-            "Wait for Review, Proceed, or Just save on an exact artifact, or return an existing submission. Each decision includes validated comments. Revise includes a round token. Takeover detaches the existing waiter.",
+            "Wait for Review or Proceed on an exact artifact, or return an existing submission. Each decision includes validated comments. Revise includes a round token. Takeover detaches the existing waiter.",
           inputSchema: {
             type: "object",
             properties: {
@@ -3731,7 +3794,7 @@ async function handleRequest(message: JsonObject): Promise<void> {
                 type: "string",
                 minLength: 1,
                 description:
-                  "OS absolute path to an existing UTF-8 text file (<= 2 MiB) copied once. Mutually exclusive with edits and markdown.",
+                  "OS absolute path to an existing UTF-8 text file (<= 2 MiB) copied into the artifact and linked for Review UI sync. Mutually exclusive with edits and markdown.",
               },
               edits: {
                 type: "array",
