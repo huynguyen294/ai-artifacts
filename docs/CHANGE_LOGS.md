@@ -14,6 +14,13 @@ Minor typos, formatting fixes, or cosmetic wording adjustments that do not chang
 
 Each entry includes the date, category, summary of changes, rationale, and affected components or files.
 
+## 2026-12-21 - Fix Mermaid SVG XML Serialization for Data URI Rendering (Target v2.2.0, Unreleased)
+
+- **Root cause:** Mermaid v11 (`htmlLabels: true`) emits unclosed HTML `<br>` tags inside `<foreignObject>` labels for multiline nodes. Embedding the raw SVG string into `<img src="data:image/svg+xml;charset=utf-8,...">` triggers strict XML parsing in Chromium/VS Code webviews, causing image decode failure (`naturalWidth === 0`) and leaving a broken `Rendered Mermaid diagram` image with no fallback.
+- **Webview fix (`src/webview/MermaidBlock.tsx`):** Added `normalizeSvgForXml()` to parse rendered SVG markup through a `<template>` element and serialize the `<svg>` node back to valid XML via `XMLSerializer` before encoding the `data:image/svg+xml` URI (memoized via `useMemo`). Added an `onError` handler on the `<img>` element to fall back to the existing error message and source code view if decoding still fails.
+- **Rationale:** Preserves the CSP-safe `<img src="data:image/svg+xml">` rendering boundary and Mermaid `htmlLabels` typography/wrapping without loosening CSP or modifying Extension Host, MCP, or shared contracts. Package, MCP, and skill versions remain unchanged within unreleased `v2.2.0`.
+- **Affected component & files:** Webview (`src/webview/MermaidBlock.tsx`), tests (`test/mermaid-block.test.tsx`), and unreleased release notes (`CHANGELOG.md`, `docs/CHANGE_LOGS.md`).
+
 ## 2026-12-09 - Source Path Linking & Save-to-Repo Sync (Target v2.2.0, Unreleased)
 
 - **Breaking UX/behavior contract (`ReviewApp`, `review-actions.ts`, `ArtifactReviewProvider`):** Replaced the Review UI `Just save` action (which previously submitted `decision: "save"` to the waiting AI agent) with direct Extension Host **Save / Sync** via `saveArtifactToSource`. When unlinked, clicking Save opens `vscode.window.showSaveDialog`, writes `artifact.md` to the chosen destination, and records `artifact-source.json`; when linked, clicking Save syncs `artifact.md` back to `sourcePath` in one click without creating `review-submission.json`, incrementing `reviewRound`, cancelling an active waiter, or invoking the agent. Historical `review-submission.json` files with `decision: "save"` remain readable via `reviewDecisionSchema`.

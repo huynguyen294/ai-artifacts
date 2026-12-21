@@ -20,6 +20,10 @@ Release history has been standardized and tracked starting from version **0.2.6*
 - `create_artifact(sourcePath)` and `update_artifact(sourcePath)` now automatically link `sourcePath` in `artifact-source.json` (while `edits[]`, `markdown`, and question-only updates preserve any existing link), and `create_artifact`, `inspect_artifact`, and `update_artifact` include optional `sourcePath` in their responses when linked.
 - Synchronized `skills/create-review-artifact/SKILL.md` and `references/storage-protocol.md` with the direct UI Save/Sync contract.
 
+### Bug Fixes
+
+- Fixed broken Mermaid diagram rendering (`Rendered Mermaid diagram` broken image) in Artifact Review when Mermaid v11 emits HTML `<br>` tags inside `<foreignObject>` labels for multiline nodes: `MermaidBlock` (`src/webview/MermaidBlock.tsx`) now serializes rendered `<svg>` elements to valid XML via `XMLSerializer` before encoding `data:image/svg+xml` URIs and falls back to the diagram error/source view on `<img>` load failure.
+
 ## [2.1.1] - 2026-12-06
 
 ### UI / Webview Improvements
