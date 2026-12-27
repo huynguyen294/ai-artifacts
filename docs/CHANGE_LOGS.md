@@ -14,6 +14,11 @@ Minor typos, formatting fixes, or cosmetic wording adjustments that do not chang
 
 Each entry includes the date, category, summary of changes, rationale, and affected components or files.
 
+## 2026-12-27 - Prepare 2.2.0 release metadata and README YouTube / Save-Sync documentation
+
+- **Release metadata & asset versions (`package.json`, `package-lock.json`, `src/shared/contracts.ts`, `CHANGELOG.md`):** Prepared the `2.2.0` release (`2.1.1 -> 2.2.0`, dated `2026-12-27`, no What's New article), bumped numeric `MCP_VERSION` (`14 -> 15`) and `CREATE_REVIEW_ARTIFACT_SKILL_VERSION` / `SKILL_VERSION` (`6 -> 7`) while keeping `WORK_SESSION_SKILL_VERSION = 3` so automatic integration upgrade deploys the updated MCP runtime and `create-review-artifact` skill.
+- **README & media (`README.md`, `media/getting-started-install.gif`):** Added the YouTube link to the top bar, replaced `media/getting-started-install.gif` (deleted) with the clickable `media/install-youtube-thumnail.jpg` thumbnail linking to `https://youtu.be/g2pg18IpghE`, added external-storage and Save / Sync documentation without changing existing headings or `## Contents`, documented `artifact-source.json` in the storage tree, replaced stale `Just save` / `one-time sourcePath copy` / `nine-tool block` wording, and synced docs and tests (`docs/INSTRUCTION.md`, `docs/ARCHITECTURE.md`, `docs/COMPONENTS.md`, `test/artifact-contracts.test.ts`, `test/release-contract.test.ts`).
+
 ## 2026-12-21 - Fix Mermaid SVG XML Serialization for Data URI Rendering (Target v2.2.0, Unreleased)
 
 - **Root cause:** Mermaid v11 (`htmlLabels: true`) emits unclosed HTML `<br>` tags inside `<foreignObject>` labels for multiline nodes. Embedding the raw SVG string into `<img src="data:image/svg+xml;charset=utf-8,...">` triggers strict XML parsing in Chromium/VS Code webviews, causing image decode failure (`naturalWidth === 0`) and leaving a broken `Rendered Mermaid diagram` image with no fallback.

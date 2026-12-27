@@ -4,7 +4,7 @@ All notable changes to the **AI Artifacts** (`agent-plus`) project will be docum
 
 Release history has been standardized and tracked starting from version **0.2.6**. Package builds prior to this version are not considered part of the official changelog.
 
-## [2.2.0] - Unreleased
+## [2.2.0] - 2026-12-27
 
 ### Breaking Changes
 
@@ -19,6 +19,7 @@ Release history has been standardized and tracked starting from version **0.2.6*
 - Added schema-v1 `artifact-source.json` sidecar metadata (`{ schemaVersion: 1, sourcePath, lastSyncedSha256, updatedAt }`) with fail-closed path validation (rejecting symbolic links and targets inside `~/.ai-artifacts/`) and atomic writes with Windows lock fallback.
 - `create_artifact(sourcePath)` and `update_artifact(sourcePath)` now automatically link `sourcePath` in `artifact-source.json` (while `edits[]`, `markdown`, and question-only updates preserve any existing link), and `create_artifact`, `inspect_artifact`, and `update_artifact` include optional `sourcePath` in their responses when linked.
 - Synchronized `skills/create-review-artifact/SKILL.md` and `references/storage-protocol.md` with the direct UI Save/Sync contract.
+- Bumped numeric `MCP_VERSION` from `14` to `15` and `CREATE_REVIEW_ARTIFACT_SKILL_VERSION` (`SKILL_VERSION`) from `6` to `7` (keeping `WORK_SESSION_SKILL_VERSION = 3`) so automatic integration upgrade deploys the updated MCP runtime and `create-review-artifact` skill on startup, bumped `package.json` and root `package-lock.json` metadata to `2.2.0` (no new What's New article), and updated `README.md` with the YouTube installation video thumbnail (removing `media/getting-started-install.gif`) and Save / Sync documentation.
 
 ### Bug Fixes
 

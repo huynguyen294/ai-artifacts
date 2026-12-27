@@ -41,10 +41,10 @@ export const INTEGRATION_VERSION_SCHEMA_VERSION = 1 as const;
 export const INSTALLED_CLIENTS_SCHEMA_VERSION = 1 as const;
 export const UI_STATE_SCHEMA_VERSION = 1 as const;
 export const ARTIFACT_SOURCE_SCHEMA_VERSION = 1 as const;
-export const MCP_VERSION = 14 as const;
-export const CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 6 as const;
+export const MCP_VERSION = 15 as const;
+export const CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 7 as const;
 export const WORK_SESSION_SKILL_VERSION = 3 as const;
-export const SKILL_VERSION = 6 as const;
+export const SKILL_VERSION = 7 as const;
 export const MCP_CLIENT_IDS = [
   "copilot",
   "cursor",

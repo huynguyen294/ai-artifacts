@@ -2,7 +2,7 @@
 
 # AI Artifacts - Interactive Review & Multi-Agent Work Sessions
 
-📦 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=huynguyen294.ai-artifacts) · 🌐 [Open VSX](https://open-vsx.org/extension/huynguyen294/ai-artifacts) · 🐙 [GitHub](https://github.com/huynguyen294/ai-artifacts)
+📦 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=huynguyen294.ai-artifacts) · 🌐 [Open VSX](https://open-vsx.org/extension/huynguyen294/ai-artifacts) · 🐙 [GitHub](https://github.com/huynguyen294/ai-artifacts) · ▶️ [YouTube](https://youtu.be/g2pg18IpghE)
 
 **AI Artifacts** brings readable previews, inline comments, and repeated review rounds to plans, designs, requirements, and technical write-ups from AI coding agents such as **Cursor, Codex, Claude, GitHub Copilot, Cline, Windsurf, and Antigravity**, directly in your IDE. Ask questions, refine the proposal, approve plans for execution, and keep useful conclusions for later work through MCP and agent skills.
 
@@ -100,7 +100,9 @@ When AI Artifacts activates for the first time without an existing `~/.ai-artifa
 2. Select one or more AI clients using the checkboxes. Detected clients and clients saved by earlier manual installs are selected by default; adjust the selection before running. Each row shows `Detected` / `Saved` badges where applicable and its configuration path.
 3. Click **OK**, click the **Run** button in the title bar, or press **Enter** to install all selected clients in one operation. Use the same command to reinstall or repair selected integrations.
 
-![Install AI Artifacts, select AI clients in the Installer, and reload the window](media/getting-started-install.gif)
+[![Watch the AI Artifacts installation guide on YouTube](media/install-youtube-thumnail.jpg)](https://youtu.be/g2pg18IpghE)
+
+*Click the thumbnail above to watch the installation and MCP setup walkthrough on [YouTube](https://youtu.be/g2pg18IpghE).*
 
 For custom setup:
 
@@ -148,7 +150,7 @@ After an install command succeeds for one or more clients, choose **Reload Windo
 <details>
 <summary>Runtime version and expected tools</summary>
 
-The current source bundles numeric MCP version 14 (`MCP_VERSION = 14`), review skill version 6, and work session skill version 3 (with `SKILL_VERSION = 6` bridge constant). The MCP catalog contains ten tools: `resolve_artifact_window`, `create_artifact`, `wait_for_artifact_review`, `inspect_artifact`, `read_artifact`, `update_artifact`, `write_artifact_feedback`, `join_session`, `wait_in_session`, and `request_waiter_in_session`. The standardized API replaces the old inspect/update names without aliases. Lifecycle and inspection responses omit full `markdown` content and return `lineCount` and `byteSize`, with `read_artifact` providing bounded `range`, `outline`, and literal `search` reads when native file access is unavailable. `create_artifact` accepts `markdown` or a one-time `sourcePath` copy, and `update_artifact` accepts atomic `edits[]`, `markdown`, or `sourcePath` (or omits all three for question-only rounds). Create/inspect default to `wait: false`; update defaults to `wait: true`. The default review flow retains the create handle and sends its link before calling public wait; public wait also serves wait-only/resume, and Session Waiters add targeted agent handoffs through `wait_in_session` and `request_waiter_in_session`, with a Waiting room in the Session Manager to view and stop active waits. Clients need the matching runtime and skills installed together, followed by a client restart and fresh chat.
+The current source bundles numeric MCP version 15 (`MCP_VERSION = 15`), review skill version 7, and work session skill version 3 (with `SKILL_VERSION = 7` bridge constant). The MCP catalog contains ten tools: `resolve_artifact_window`, `create_artifact`, `wait_for_artifact_review`, `inspect_artifact`, `read_artifact`, `update_artifact`, `write_artifact_feedback`, `join_session`, `wait_in_session`, and `request_waiter_in_session`. The standardized API replaces the old inspect/update names without aliases. Lifecycle and inspection responses omit full `markdown` content and return `lineCount` and `byteSize`, with `read_artifact` providing bounded `range`, `outline`, and literal `search` reads when native file access is unavailable. `create_artifact` accepts `markdown` or `sourcePath` (copied into the artifact and linked in `artifact-source.json` for 1-click Save / Sync), and `update_artifact` accepts atomic `edits[]`, `markdown`, or `sourcePath` (updating `artifact-source.json`, while `edits[]`, `markdown`, and question-only updates preserve any existing link). Create/inspect default to `wait: false`; update defaults to `wait: true`. The default review flow retains the create handle and sends its link before calling public wait; public wait also serves wait-only/resume, and Session Waiters add targeted agent handoffs through `wait_in_session` and `request_waiter_in_session`, with a Waiting room in the Session Manager to view and stop active waits. Clients need the matching runtime and skills installed together, followed by a client restart and fresh chat.
 
 Extension 2.0.0 bundles MCP version 12 for Work Sessions. The current runtime supports schema-v2 Sessions and explicit migration from legacy v1 conversations. Session instructions are read from `instructions.md`; existing v2 metadata may still contain an optional inline `instructions` string, which is accepted but not used as the instructions source. New metadata writes omit that field. Updating a test runtime bundle still requires reinstalling the changed runtime even when its numeric version remains 12.
 
@@ -300,6 +302,8 @@ Click a local file link in the review document to open it in the VS Code text ed
    - **Save / Sync:** Saves the Markdown to a chosen file and links it, or syncs to the already linked file in one click, without ending the review or calling the agent.
    - **Copy Markdown:** Copies the document's Markdown to your clipboard without ending the review.
 
+Working drafts and review rounds stay outside your Git repository in global storage so your repository stays clean while iterating. Whenever you want to keep or commit a document in your repository, **Save / Sync** links the artifact to a Markdown file on disk—either click **Save / Sync** on an unlinked artifact to choose a destination file, or ask your AI agent to create or update an artifact from an existing repository file via `sourcePath`. Linked artifacts display live sync status (`synced` / `dirty` / `missing`) and sync back in one click directly through the Extension Host without ending the review round or calling the agent. If the linked file was modified externally, you are prompted with **Open Diff**, **Overwrite**, **Save As…**, or **Cancel**; if it was deleted, you can choose **Recreate file** or **Save As…**.
+
 > [!TIP]
 > **Send feedback from chat:** You can also save comments without clicking _Review_, then simply tell your AI in chat: _"Read the review"_ or _"Check the review comments"_. The AI will inspect the exact artifact, answer your notes, and advance the review round.
 
@@ -405,6 +409,7 @@ The AI agent calls the MCP `create_artifact` tool, which generates an isolated s
   review-submission.json  # Present after a decision is submitted
   artifact-connection.json # Optional schema-v1 target-window routing state
   artifact-ui-state.json   # Optional Pin/Archive state; archivedAt drives retention
+  artifact-source.json     # Optional schema-v1 linked workspace file path & sync SHA
 
 ~/.ai-artifacts/conversation-registry/<session-id>/
   conversation.json       # Schema-v2 Work Session metadata
@@ -413,14 +418,14 @@ The AI agent calls the MCP `create_artifact` tool, which generates an isolated s
   registered-artifacts/   # Independent artifact membership records
 ```
 
-`artifact.json` records the schema-v6 manifest `{ schemaVersion: 6, kind, artifactId, title, createdAt, updatedAt, reviewRound, reviewSessionId }` without workspace ownership fields. Artifacts are owned by review sessions, not repository paths. Optional `artifact-connection.json` contains only UI-routing state (`windowInstanceId`, connection revision, open-request ID, source, and timestamp); it never replaces the manifest.
+`artifact.json` records the schema-v6 manifest `{ schemaVersion: 6, kind, artifactId, title, createdAt, updatedAt, reviewRound, reviewSessionId }` without workspace ownership fields. Artifacts are owned by review sessions, not repository paths. Optional `artifact-connection.json` contains only UI-routing state (`windowInstanceId`, connection revision, open-request ID, source, and timestamp); it never replaces the manifest. Optional `artifact-source.json` records only the linked file path and last synced hash for 1-click Save / Sync without tying artifact lifecycle ownership to repository paths.
 
 Work Sessions organize artifacts independently of their review lifecycles and AI chat histories. A standalone artifact needs no session registry entry, and an artifact can belong to multiple Work Sessions. Retention cleanup removes expired artifact references from session membership and layout while preserving empty v2 sessions.
 
 ### Automatic retention cleanup
 
 > [!WARNING]
-> **Automatic Retention Cleanup:** Each time the extension activates, AI Artifacts permanently deletes only globally archived artifacts whose `artifact-ui-state.json` `archivedAt` is at least the configured number of days old (default **90 days**). This setting is machine-scoped (`agentPlus.artifactRetentionDays`, minimum 1 day). Artifacts without the state file or without `archivedAt` are treated as unarchived and kept regardless of age; no migration is needed. Restore cancels automatic deletion eligibility, and archiving again starts a new retention period. Pin and `artifact.json.updatedAt` do not change this countdown; moving an artifact into a Session's Archived zone does not archive it globally. Artifacts are not recoverable after deletion. Before cleanup, restore them or save a copy with **Just save**, **Copy Markdown**, or manual export. Reinstall activation may delete archived artifacts whose retention expired during the extension's absence.
+> **Automatic Retention Cleanup:** Each time the extension activates, AI Artifacts permanently deletes only globally archived artifacts whose `artifact-ui-state.json` `archivedAt` is at least the configured number of days old (default **90 days**). This setting is machine-scoped (`agentPlus.artifactRetentionDays`, minimum 1 day). Artifacts without the state file or without `archivedAt` are treated as unarchived and kept regardless of age; no migration is needed. Restore cancels automatic deletion eligibility, and archiving again starts a new retention period. Pin and `artifact.json.updatedAt` do not change this countdown; moving an artifact into a Session's Archived zone does not archive it globally. Artifacts are not recoverable after deletion. Before cleanup, restore them or save a copy with **Save / Sync**, **Copy Markdown**, or manual export. Reinstall activation may delete archived artifacts whose retention expired during the extension's absence.
 
 The retention setting also applies to globally archived Work Sessions, using `session-ui-state.json.archivedAt`. Session cleanup removes Session data and memberships while preserving shared artifacts; each artifact remains subject to its own Archive retention.
 
@@ -437,9 +442,9 @@ The retention setting also applies to globally archived Work Sessions, using `se
 ## Compatibility and upgrades
 
 - Version 1.1.0 supports only schema v6 stored under `~/.ai-artifacts/artifacts/`.
-- The current integration uses numeric `MCP_VERSION = 14`, `CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 6` (`SKILL_VERSION = 6`), and `WORK_SESSION_SKILL_VERSION = 3`. These are independent monotonic asset versions, not SemVer and not the extension package version.
+- The current integration uses numeric `MCP_VERSION = 15`, `CREATE_REVIEW_ARTIFACT_SKILL_VERSION = 7` (`SKILL_VERSION = 7`), and `WORK_SESSION_SKILL_VERSION = 3`. These are independent monotonic asset versions, not SemVer and not the extension package version.
 - Successful manual client installation merges the client selection into `~/.ai-artifacts/managed/installed-clients.json`; successful manual uninstall removes only the selected client IDs from that list. Installed MCP runtime, shared `.agents` skills (`skills` and `sessionSkills`), Claude, and Antigravity skill versions are tracked independently in `~/.ai-artifacts/managed/integration-version.json`. An absent or mismatched receipt entry is stale.
-- On extension activation, AI Artifacts reads `~/.ai-artifacts/managed/integration-version.json` once. When the version file is absent, it skips client detection and automatic upgrade and offers **Run Installer** once until clicked (re-offering on later activations if dismissed while still absent). When an existing valid or invalid receipt file is present, AI Artifacts runs an asynchronous automatic upgrade across the merged `saved ∪ detected` client set: it deploys stale shared assets once, commits receipts as steps complete, reconciles required client definitions (such as replacing outdated managed Codex `ai_artifacts` tables into the canonical nine-tool block—even if `# >>>` markers were removed—while failing closed without modifying `config.toml` if unexpected custom keys exist), and updates stale Claude/Antigravity skills while keeping current files, customizations, and Antigravity rules/permissions untouched. When Codex migration fails, AI Artifacts tracks Codex readiness separately (`codexMcpVersion`) so shared MCP upgrades, sibling clients, and Work Sessions stay unblocked while subsequent activations keep retrying and notifying for Codex until resolved or Codex is uninstalled. Healthy updates, unchanged clients, and runs with no target clients stay silent.
+- On extension activation, AI Artifacts reads `~/.ai-artifacts/managed/integration-version.json` once. When the version file is absent, it skips client detection and automatic upgrade and offers **Run Installer** once until clicked (re-offering on later activations if dismissed while still absent). When an existing valid or invalid receipt file is present, AI Artifacts runs an asynchronous automatic upgrade across the merged `saved ∪ detected` client set: it deploys stale shared assets once, commits receipts as steps complete, reconciles required client definitions (such as replacing outdated managed Codex `ai_artifacts` tables into the canonical ten-tool block—even if `# >>>` markers were removed—while failing closed without modifying `config.toml` if unexpected custom keys exist), and updates stale Claude/Antigravity skills while keeping current files, customizations, and Antigravity rules/permissions untouched. When Codex migration fails, AI Artifacts tracks Codex readiness separately (`codexMcpVersion`) so shared MCP upgrades, sibling clients, and Work Sessions stay unblocked while subsequent activations keep retrying and notifying for Codex until resolved or Codex is uninstalled. Healthy updates, unchanged clients, and runs with no target clients stay silent.
 - Automatic upgrade never auto-installs unconfigured clients or overwrites damaged skills when receipts are current. Use **AI Artifacts: Verify All Integrations** to inspect on-disk `Ready` status, and run **AI Artifacts: Installer** to add or repair clients. If reading the receipt file or running an automatic upgrade hits an error, VS Code shows a single error notification naming the failed client(s) (when applicable) and **AI Artifacts: Installer**, with a **View Installation Guide** action.
 - Schema v3/v4/v5 and workspace-local `.ai-artifacts` or `.codex-artifacts` lifecycles are not opened, advanced, or migrated by v1.1.x. Existing files remain untouched on disk.
 - This is a hard compatibility cutoff. A rollback to a 0.9.x extension also requires reinstalling the matching older runtime and skill; do not use a 0.9.x runtime with v1.1.x artifacts.
@@ -472,7 +477,7 @@ Press `F5` to launch an Extension Development Host. Package and install locally:
 
 ```powershell
 npm run package
-code --install-extension releases/ai-artifacts-2.1.1.vsix
+code --install-extension releases/ai-artifacts-2.2.0.vsix
 ```
 
 ## Documentation
