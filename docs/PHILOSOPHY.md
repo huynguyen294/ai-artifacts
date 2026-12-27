@@ -93,10 +93,10 @@ Joining a Session, reading a document, or receiving a waiter request does not gr
 | --- | --- |
 | **Review** | Submits feedback for another round. The agent answers questions in chat and edits the document only when changes are requested. |
 | **Proceed** | Concludes review. For `plan` and `implementation-plan`, it authorizes immediate execution of the approved plan in the same turn. For other kinds, it acknowledges approval without automatically executing code. |
-| **Just save** | Concludes the round and saves Markdown as requested without executing proposed work. |
+| **Save / Sync to file** | Saves the document directly to a chosen workspace file (`showSaveDialog`) on first save and syncs changes back in one click thereafter (`artifact-source.json`), without asking the agent or closing the active review round. |
 | **Copy Markdown** | Copies the document without submitting a review decision. |
 
-Proceed and Just save preserve the artifact. Explicit reconnect can reopen review later without replaying an earlier approval or save. A saved submission encountered during inspection is historical state, not a new execution directive.
+Proceed preserves the artifact (and historical Just save submissions remain readable). Explicit reconnect can reopen review later without replaying an earlier approval or save. A saved submission encountered during inspection is historical state, not a new execution directive.
 
 Artifact creation and lifecycle work remain explicit user requests. A document type, Session membership, or a desire to track progress does not automatically create an artifact or start a review round.
 

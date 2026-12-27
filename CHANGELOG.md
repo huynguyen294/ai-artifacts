@@ -4,6 +4,27 @@ All notable changes to the **AI Artifacts** (`agent-plus`) project will be docum
 
 Release history has been standardized and tracked starting from version **0.2.6**. Package builds prior to this version are not considered part of the official changelog.
 
+## [2.2.0] - 2026-12-27
+
+### Breaking Changes
+
+- Replaced the **Just save** review submission flow in the Artifact Review header with direct Extension Host **Save / Sync** (`saveArtifactToSource`):
+  - Clicking Save on an unlinked artifact opens VS Code's native `showSaveDialog`, writes `artifact.md` to the chosen location, and stores the link in `artifact-source.json` without submitting a review decision or ending an active AI waiter.
+  - Clicking Save on a linked artifact displays a Save+Sync icon with live `synced` / `dirty` / `missing` status and syncs `artifact.md` directly back to the linked `sourcePath` in one click.
+  - When the linked file on disk has changed externally since the last import/sync (`diskSha256 !== lastSyncedSha256 && diskSha256 !== artifactSha256`), Save prompts with **`Open Diff`** (`vscode.diff`), **`Overwrite`**, **`Save As…`**, or **`Cancel`**. Missing target files offer **`Recreate file`** (when the parent directory exists) or **`Save As…`**.
+  - Historical `review-submission.json` files containing `decision: "save"` remain readable for backward compatibility.
+
+### Improvements
+
+- Added schema-v1 `artifact-source.json` sidecar metadata (`{ schemaVersion: 1, sourcePath, lastSyncedSha256, updatedAt }`) with fail-closed path validation (rejecting symbolic links and targets inside `~/.ai-artifacts/`) and atomic writes with Windows lock fallback.
+- `create_artifact(sourcePath)` and `update_artifact(sourcePath)` now automatically link `sourcePath` in `artifact-source.json` (while `edits[]`, `markdown`, and question-only updates preserve any existing link), and `create_artifact`, `inspect_artifact`, and `update_artifact` include optional `sourcePath` in their responses when linked.
+- Synchronized `skills/create-review-artifact/SKILL.md` and `references/storage-protocol.md` with the direct UI Save/Sync contract.
+- Bumped numeric `MCP_VERSION` from `14` to `15` and `CREATE_REVIEW_ARTIFACT_SKILL_VERSION` (`SKILL_VERSION`) from `6` to `7` (keeping `WORK_SESSION_SKILL_VERSION = 3`) so automatic integration upgrade deploys the updated MCP runtime and `create-review-artifact` skill on startup, bumped `package.json` and root `package-lock.json` metadata to `2.2.0` (no new What's New article), and updated `README.md` with the YouTube installation video thumbnail (removing `media/getting-started-install.gif`) and Save / Sync documentation.
+
+### Bug Fixes
+
+- Fixed broken Mermaid diagram rendering (`Rendered Mermaid diagram` broken image) in Artifact Review when Mermaid v11 emits HTML `<br>` tags inside `<foreignObject>` labels for multiline nodes: `MermaidBlock` (`src/webview/MermaidBlock.tsx`) now serializes rendered `<svg>` elements to valid XML via `XMLSerializer` before encoding `data:image/svg+xml` URIs and falls back to the diagram error/source view on `<img>` load failure.
+
 ## [2.1.1] - 2026-12-06
 
 ### UI / Webview Improvements

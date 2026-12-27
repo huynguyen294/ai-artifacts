@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ArtifactStore } from "../src/extension/artifact-store";
+import { writeArtifactSourceRecord } from "../src/shared/artifact-source";
 import {
   ARTIFACT_UPDATE_LOCK_FILE,
   OWNER_ONLY_FILE_MODE,
@@ -581,6 +582,50 @@ describe("ArtifactStore", () => {
       await expect(store.updateMetadata({ title: "a".repeat(201) })).rejects.toThrow();
       await expect(store.updateMetadata({ kind: "Invalid Slug" })).rejects.toThrow();
       await expect(store.updateMetadata({})).rejects.toThrow("No metadata changes provided.");
+    });
+  });
+
+  describe("sourceLink state resolution", () => {
+    it("populates synced, dirty, and missing sourceLink states and omits when unlinked", async () => {
+      const { userHome, workspaceRoot, directory } = await fixture();
+      await mkdir(path.join(workspaceRoot, "docs"), { recursive: true });
+      const repoFile = path.join(workspaceRoot, "docs", "spec.md");
+      const storeWithWorkspace = new ArtifactStore(
+        path.join(directory, "artifact.md"),
+        { userHome },
+        () => [workspaceRoot],
+      );
+
+      // Unlinked
+      expect((await storeWithWorkspace.load()).sourceLink).toBeUndefined();
+
+      // Synced
+      await writeFile(repoFile, markdown, "utf8");
+      await writeArtifactSourceRecord(
+        directory,
+        { sourcePath: repoFile, lastSyncedSha256: sha256(markdown) },
+        { userHome },
+      );
+      expect((await storeWithWorkspace.load()).sourceLink).toMatchObject({
+        sourcePath: repoFile,
+        displayPath: "docs/spec.md",
+        status: "synced",
+      });
+
+      // Dirty after external repo edit
+      await writeFile(repoFile, "# Edited outside\n", "utf8");
+      expect((await storeWithWorkspace.load()).sourceLink).toMatchObject({
+        displayPath: "docs/spec.md",
+        status: "dirty",
+        hasExternalConflict: true,
+      });
+
+      // Missing after file deletion
+      await rm(repoFile);
+      expect((await storeWithWorkspace.load()).sourceLink).toMatchObject({
+        displayPath: "docs/spec.md",
+        status: "missing",
+      });
     });
   });
 });

@@ -1,12 +1,24 @@
-import { promises as fs } from "node:fs";
+import { promises as fs, type Stats } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vscode from "vscode";
 import { buildArtifactConnectPrompt } from "../shared/artifact-connect-prompt";
-import { ARTIFACT_UI_STATE_FILE, type GlobalArtifactsRootOptions } from "../shared/artifact-files";
+import { ARTIFACT_SOURCE_FILE, ARTIFACT_UI_STATE_FILE, type GlobalArtifactsRootOptions } from "../shared/artifact-files";
+import {
+  assertSafeArtifactSourceTargetPath,
+  computeSourceSha256,
+  formatSourceDisplayPath,
+  readArtifactSourceRecord,
+  resolveArtifactSourceLinkState,
+  writeArtifactMarkdownToSourceFile,
+  writeArtifactSourceRecord,
+} from "../shared/artifact-source";
 import {
   conversationNameSchema,
   webviewToExtensionMessageSchema,
   type ArtifactSessionTarget,
+  type ArtifactSourceLinkState,
   type ExtensionToWebviewMessage,
   type ReviewState,
   type WorkSession,
@@ -20,6 +32,7 @@ import { validateArtifactReviewTarget } from "./artifact-review-open";
 import { ArtifactStore } from "./artifact-store";
 import { getArtifactUiState, patchArtifactUiState } from "./artifact-ui-state";
 import { runSingleMigration } from "./session-migration-command";
+import { sanitizeFilenamePart } from "./work-session-export";
 import { resolveWorkSessionSupport } from "./work-session-support";
 
 function nonce(): string {
@@ -45,19 +58,35 @@ export type ArtifactStoreController = Pick<
 export class ArtifactReviewProvider implements vscode.CustomTextEditorProvider {
   static readonly viewType = "agentPlus.artifactReview";
 
+  private readonly createStore: (artifactPath: string) => ArtifactStoreController;
+
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly conversationService?: ConversationArtifactProviderController,
-    private readonly createStore: (artifactPath: string) => ArtifactStoreController = (artifactPath) =>
-      new ArtifactStore(artifactPath),
+    createStore?: (artifactPath: string) => ArtifactStoreController,
     private readonly rootOptions: GlobalArtifactsRootOptions = {},
-  ) {}
+  ) {
+    this.createStore =
+      createStore
+      ?? ((artifactPath) =>
+        new ArtifactStore(
+          artifactPath,
+          this.rootOptions,
+          () => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+        ));
+  }
 
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
     const store = this.createStore(document.uri.fsPath);
     let sending = false;
+    let savingToSource = false;
     let disposed = false;
     let conversationRefreshSeq = 0;
+    let watchedSourcePath: string | undefined;
+    let linkedFileWatcher: vscode.FileSystemWatcher | undefined;
+
+    const getWorkspaceRoots = (): string[] =>
+      (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
 
     panel.webview.options = {
       enableScripts: true,
@@ -67,12 +96,58 @@ export class ArtifactReviewProvider implements vscode.CustomTextEditorProvider {
 
     const post = (message: ExtensionToWebviewMessage): Thenable<boolean> => panel.webview.postMessage(message);
     let lastLoadedState: ReviewState | undefined;
+
+    const syncLinkedFileWatcher = (nextSourcePath: string | undefined): void => {
+      if (nextSourcePath === watchedSourcePath) return;
+      linkedFileWatcher?.dispose();
+      linkedFileWatcher = undefined;
+      watchedSourcePath = nextSourcePath;
+      if (!disposed && nextSourcePath) {
+        linkedFileWatcher = vscode.workspace.createFileSystemWatcher(
+          new vscode.RelativePattern(path.dirname(nextSourcePath), path.basename(nextSourcePath)),
+        );
+        linkedFileWatcher.onDidCreate(() => void refreshSourceLink());
+        linkedFileWatcher.onDidChange(() => void refreshSourceLink());
+        linkedFileWatcher.onDidDelete(() => void refreshSourceLink());
+      }
+    };
+
+    const refreshSourceLink = async (): Promise<void> => {
+      if (disposed || !lastLoadedState) return;
+      try {
+        const nextSourceLink = await resolveArtifactSourceLinkState(
+          store.artifactDirectory,
+          computeSourceSha256(lastLoadedState.markdown),
+          {
+            rootOptions: this.rootOptions,
+            workspaceRoots: getWorkspaceRoots(),
+          },
+        );
+        if (disposed) return;
+        if (nextSourceLink) {
+          lastLoadedState.sourceLink = nextSourceLink;
+        } else {
+          delete lastLoadedState.sourceLink;
+        }
+        syncLinkedFileWatcher(nextSourceLink?.sourcePath);
+        await post({
+          type: "artifactSourceLinkPatch",
+          artifactId: store.artifactId,
+          sourceLink: nextSourceLink ?? null,
+        });
+      } catch (err) {
+        if (disposed) return;
+        console.warn(`[ArtifactReviewProvider] Failed to refresh source link for ${store.artifactId}:`, err);
+      }
+    };
+
     const refresh = async (): Promise<void> => {
       if (disposed) return;
       try {
         const state = await store.load();
         lastLoadedState = state;
         if (disposed) return;
+        syncLinkedFileWatcher(state.sourceLink?.sourcePath);
         await post({ type: "state", state });
       } catch (error) {
         if (disposed) return;
@@ -441,6 +516,239 @@ export class ArtifactReviewProvider implements vscode.CustomTextEditorProvider {
             await vscode.env.openExternal(uri);
             return;
           }
+          case "saveArtifactToSource": {
+            if (savingToSource) return;
+            savingToSource = true;
+            try {
+              const currentState = await store.load();
+              lastLoadedState = currentState;
+              if (currentState.lifecycle.readOnly || currentState.uiState?.archivedAt) {
+                await post({
+                  type: "saveSourceResult",
+                  status: "error",
+                  message: "Archived or read-only artifacts cannot be saved.",
+                });
+                return;
+              }
+
+              const workspaceRoots = getWorkspaceRoots();
+              const artifactSha256 = computeSourceSha256(currentState.markdown);
+
+              const persistAndNotify = async (
+                targetPath: string,
+                mode: "saved" | "synced",
+                customMessage?: string,
+              ): Promise<void> => {
+                const writtenPath = await writeArtifactMarkdownToSourceFile(
+                  targetPath,
+                  currentState.markdown,
+                  this.rootOptions,
+                );
+                const record = await writeArtifactSourceRecord(
+                  store.artifactDirectory,
+                  {
+                    sourcePath: writtenPath,
+                    lastSyncedSha256: artifactSha256,
+                    updatedAt: new Date().toISOString(),
+                  },
+                  this.rootOptions,
+                );
+                const nextSourceLink: ArtifactSourceLinkState = {
+                  sourcePath: record.sourcePath,
+                  displayPath: formatSourceDisplayPath(record.sourcePath, workspaceRoots),
+                  status: "synced",
+                  updatedAt: record.updatedAt,
+                };
+                if (lastLoadedState) {
+                  lastLoadedState.sourceLink = nextSourceLink;
+                }
+                syncLinkedFileWatcher(record.sourcePath);
+                await post({
+                  type: "saveSourceResult",
+                  status: mode,
+                  message:
+                    customMessage
+                    ?? (mode === "saved"
+                      ? `Saved and linked to ${nextSourceLink.displayPath}.`
+                      : `Synced to ${nextSourceLink.displayPath}.`),
+                  sourceLink: nextSourceLink,
+                });
+              };
+
+              const runSaveAsDialog = async (defaultHintPath?: string): Promise<void> => {
+                const defaultDir = workspaceRoots[0] ?? this.rootOptions.userHome ?? os.homedir();
+                const defaultFilename = `${sanitizeFilenamePart(currentState.artifact.title, store.artifactId)}.md`;
+                const defaultUri = defaultHintPath
+                  ? vscode.Uri.file(defaultHintPath)
+                  : vscode.Uri.file(path.join(defaultDir, defaultFilename));
+                const selectedUri = await vscode.window.showSaveDialog({
+                  defaultUri,
+                  filters: { Markdown: ["md"], "All Files": ["*"] },
+                  saveLabel: "Save & Link",
+                  title: "Save artifact Markdown to file",
+                });
+                if (!selectedUri) {
+                  await post({ type: "saveSourceResult", status: "cancelled" });
+                  return;
+                }
+                await persistAndNotify(selectedUri.fsPath, "saved");
+              };
+
+              let record;
+              try {
+                record = await readArtifactSourceRecord(store.artifactDirectory, this.rootOptions);
+              } catch (readErr) {
+                const detail = readErr instanceof Error ? readErr.message : String(readErr);
+                const choice = await vscode.window.showWarningMessage(
+                  `Linked source metadata is unreadable (${detail}). Choose a file to save and link.`,
+                  { modal: true },
+                  "Save As…",
+                );
+                if (choice === "Save As…") {
+                  await runSaveAsDialog();
+                } else {
+                  await post({ type: "saveSourceResult", status: "cancelled" });
+                }
+                return;
+              }
+
+              if (!record) {
+                await runSaveAsDialog();
+                return;
+              }
+
+              const displayPath = formatSourceDisplayPath(record.sourcePath, workspaceRoots);
+              try {
+                await assertSafeArtifactSourceTargetPath(record.sourcePath, this.rootOptions);
+              } catch (safetyErr) {
+                const detail = safetyErr instanceof Error ? safetyErr.message : String(safetyErr);
+                const choice = await vscode.window.showWarningMessage(
+                  `Linked path "${displayPath}" is unsafe or invalid (${detail}). Choose another file.`,
+                  { modal: true },
+                  "Save As…",
+                );
+                if (choice === "Save As…") {
+                  await runSaveAsDialog();
+                } else {
+                  await post({ type: "saveSourceResult", status: "cancelled" });
+                }
+                return;
+              }
+
+              let diskStat: Stats | undefined;
+              try {
+                diskStat = await fs.lstat(record.sourcePath);
+              } catch (statErr: any) {
+                if (!statErr || statErr.code !== "ENOENT") {
+                  throw statErr;
+                }
+              }
+
+              if (!diskStat) {
+                let parentExists = false;
+                try {
+                  const parentStat = await fs.stat(path.dirname(record.sourcePath));
+                  parentExists = parentStat.isDirectory();
+                } catch {
+                  parentExists = false;
+                }
+
+                if (parentExists) {
+                  const choice = await vscode.window.showWarningMessage(
+                    `Linked file "${displayPath}" does not exist on disk.`,
+                    { modal: true },
+                    "Recreate file",
+                    "Save As…",
+                  );
+                  if (choice === "Recreate file") {
+                    await persistAndNotify(
+                      record.sourcePath,
+                      "synced",
+                      `Recreated and synced ${displayPath}.`,
+                    );
+                  } else if (choice === "Save As…") {
+                    await runSaveAsDialog(record.sourcePath);
+                  } else {
+                    await post({ type: "saveSourceResult", status: "cancelled" });
+                  }
+                } else {
+                  const choice = await vscode.window.showWarningMessage(
+                    `The folder for linked file "${displayPath}" no longer exists.`,
+                    { modal: true },
+                    "Save As…",
+                  );
+                  if (choice === "Save As…") {
+                    await runSaveAsDialog();
+                  } else {
+                    await post({ type: "saveSourceResult", status: "cancelled" });
+                  }
+                }
+                return;
+              }
+
+              if (diskStat.isSymbolicLink() || !diskStat.isFile()) {
+                const choice = await vscode.window.showWarningMessage(
+                  `Linked target "${displayPath}" is not a regular file.`,
+                  { modal: true },
+                  "Save As…",
+                );
+                if (choice === "Save As…") {
+                  await runSaveAsDialog();
+                } else {
+                  await post({ type: "saveSourceResult", status: "cancelled" });
+                }
+                return;
+              }
+
+              const diskText = await fs.readFile(record.sourcePath, "utf8");
+              const diskSha256 = computeSourceSha256(diskText);
+              const hasExternalConflict =
+                diskSha256 !== record.lastSyncedSha256 && diskSha256 !== artifactSha256;
+
+              if (hasExternalConflict) {
+                const choice = await vscode.window.showWarningMessage(
+                  `"${displayPath}" changed on disk since the last sync. Overwriting will replace external changes.`,
+                  { modal: true },
+                  "Open Diff",
+                  "Overwrite",
+                  "Save As…",
+                );
+                if (choice === "Open Diff") {
+                  const artifactFileUri = vscode.Uri.file(store.artifactPath ?? document.uri.fsPath);
+                  const sourceFileUri = vscode.Uri.file(record.sourcePath);
+                  await vscode.commands.executeCommand(
+                    "vscode.diff",
+                    artifactFileUri,
+                    sourceFileUri,
+                    `Sync Conflict: ${currentState.artifact.title} ↔ ${path.basename(record.sourcePath)}`,
+                  );
+                  await post({
+                    type: "saveSourceResult",
+                    status: "diff-opened",
+                    message: `Opened diff with ${displayPath}.`,
+                  });
+                  return;
+                }
+                if (choice === "Save As…") {
+                  await runSaveAsDialog(record.sourcePath);
+                  return;
+                }
+                if (choice !== "Overwrite") {
+                  await post({ type: "saveSourceResult", status: "cancelled" });
+                  return;
+                }
+              }
+
+              await persistAndNotify(record.sourcePath, "synced");
+            } catch (error) {
+              const messageText = error instanceof Error ? error.message : String(error);
+              await post({ type: "saveSourceResult", status: "error", message: messageText });
+              void vscode.window.showErrorMessage(`Failed to save artifact to file: ${messageText}`);
+            } finally {
+              savingToSource = false;
+            }
+            return;
+          }
           case "submitReview":
             if (sending) return;
             sending = true;
@@ -545,6 +853,13 @@ export class ArtifactReviewProvider implements vscode.CustomTextEditorProvider {
     uiStateWatcher.onDidChange(() => void handleUiStateChange());
     uiStateWatcher.onDidDelete(() => void handleUiStateChange());
 
+    const sourceMetaWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(store.artifactDirectory, ARTIFACT_SOURCE_FILE),
+    );
+    sourceMetaWatcher.onDidCreate(() => void refreshSourceLink());
+    sourceMetaWatcher.onDidChange(() => void refreshSourceLink());
+    sourceMetaWatcher.onDidDelete(() => void refreshSourceLink());
+
     const conversationSubscription = this.conversationService?.onDidChange((changes) => {
       if (!changes || changes.length === 0) {
         void refreshSessions();
@@ -579,6 +894,8 @@ export class ArtifactReviewProvider implements vscode.CustomTextEditorProvider {
       documentSubscription.dispose();
       fileWatcher.dispose();
       uiStateWatcher.dispose();
+      sourceMetaWatcher.dispose();
+      linkedFileWatcher?.dispose();
       conversationSubscription?.dispose();
     });
   }

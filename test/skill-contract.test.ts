@@ -380,4 +380,20 @@ describe("create-review-artifact skill contract", () => {
     }
     expect(recovery).toContain("using the same `roundToken`");
   });
+
+  it("documents sourcePath linking and direct Review UI Save / Sync without agent-side repo copy", async () => {
+    const [skill, contract] = await Promise.all([
+      readFile(path.join(skillDirectory, "SKILL.md"), "utf8"),
+      readFile(path.join(skillDirectory, "references", "storage-protocol.md"), "utf8"),
+    ]);
+
+    expect(skill).toContain("artifact-source.json");
+    expect(skill).toContain("**Save / Sync** button");
+    expect(skill).toContain("Do not copy artifact Markdown into repository files with your own file tools");
+    expect(skill).not.toContain("bind `sourcePath` from chat");
+    expect(skill).toContain("tell the user the current and new linked paths and wait for confirmation");
+    expect(skill).not.toContain("ask for a destination in the workspace");
+    expect(contract).toContain("artifact-source.json");
+    expect(contract).toContain("lastSyncedSha256");
+  });
 });

@@ -5323,6 +5323,13 @@ describe("Phase 2: sourcePath and atomic edits[] writes", () => {
       artifactSha256: sha256(sourceContent),
       lineCount: 3,
       byteSize: Buffer.byteLength(sourceContent, "utf8"),
+      sourcePath: path.resolve(sourceFile),
+    });
+    const sourceMeta = JSON.parse(await readFile(path.join(created.artifactDirectory, "artifact-source.json"), "utf8"));
+    expect(sourceMeta).toMatchObject({
+      schemaVersion: 1,
+      sourcePath: path.resolve(sourceFile),
+      lastSyncedSha256: sha256(sourceContent),
     });
 
     // One-time copy stays independent when original source file is mutated and deleted
@@ -5578,6 +5585,118 @@ describe("Phase 2: sourcePath and atomic edits[] writes", () => {
       artifactSha256: sha256(round5Doc),
       lineCount: 2,
       byteSize: Buffer.byteLength(round5Doc, "utf8"),
+      sourcePath: path.resolve(r3SourceFile),
+    });
+  });
+
+  it("links and preserves artifact-source.json across create, inspect, edits, and sourcePath updates while rejecting unsafe paths", async () => {
+    const fixture = await workspaceFixture();
+    const client = startClient(fixture.registry);
+    await initialize(client);
+
+    const fileA = path.join(fixture.workspace, "docs", "doc-a.md");
+    const fileB = path.join(fixture.workspace, "docs", "doc-b.md");
+    await mkdir(path.dirname(fileA), { recursive: true });
+    const contentA = "# Doc A\nLine 1\n";
+    const contentB = "# Doc B\nLine 1\n";
+    await writeFile(fileA, contentA, "utf8");
+    await writeFile(fileB, contentB, "utf8");
+
+    // 1. create_artifact(sourcePath) writes artifact-source.json and returns sourcePath on create and inspect
+    const createdRes = await callTool(client, "create_artifact", {
+      title: "Linked Doc",
+      kind: "spec",
+      sourcePath: fileA,
+      wait: false,
+    });
+    expect(createdRes.isError, createdRes.content?.[0]?.text).toBeFalsy();
+    expect(createdRes.structuredContent.sourcePath).toBe(path.resolve(fileA));
+
+    const inspected1 = await callTool(client, "inspect_artifact", {
+      artifactDirectory: createdRes.structuredContent.artifactDirectory,
+      wait: false,
+    });
+    expect(inspected1.structuredContent.sourcePath).toBe(path.resolve(fileA));
+
+    // 2. Reject create_artifact with sourcePath inside ~/.ai-artifacts
+    const insideManaged = path.join(createdRes.structuredContent.artifactDirectory, "artifact.md");
+    const badCreate = await callTool(client, "create_artifact", {
+      title: "Unsafe Create",
+      kind: "spec",
+      sourcePath: insideManaged,
+    });
+    expect(badCreate.isError).toBe(true);
+    expect(badCreate.structuredContent).toMatchObject({
+      code: "INVALID_ARTIFACT_INPUT",
+      useSameArtifactHandle: false,
+    });
+
+    // 3. Reject update_artifact with sourcePath inside ~/.ai-artifacts while keeping roundToken reusable
+    const chatInspect = await callTool(client, "inspect_artifact", {
+      artifactDirectory: createdRes.structuredContent.artifactDirectory,
+      expectedReviewRound: 1,
+      intent: "explicit-chat-update",
+      wait: false,
+    });
+    const token = chatInspect.structuredContent.roundToken as string;
+
+    const badUpdate = await callTool(client, "update_artifact", {
+      artifactDirectory: createdRes.structuredContent.artifactDirectory,
+      expectedReviewRound: 1,
+      roundToken: token,
+      sourcePath: insideManaged,
+      wait: false,
+    });
+    expect(badUpdate.isError).toBe(true);
+    expect(badUpdate.structuredContent).toMatchObject({
+      code: "INVALID_ARTIFACT_INPUT",
+      reuseRoundToken: true,
+    });
+
+    // 4. edits[] update preserves existing artifact-source.json
+    const editsUpdate = await callTool(client, "update_artifact", {
+      artifactDirectory: createdRes.structuredContent.artifactDirectory,
+      expectedReviewRound: 1,
+      roundToken: token,
+      edits: [{ oldText: "Line 1", newText: "Line 1 edited" }],
+      wait: false,
+    });
+    expect(editsUpdate.isError, editsUpdate.content?.[0]?.text).toBeFalsy();
+    expect(editsUpdate.structuredContent.sourcePath).toBe(path.resolve(fileA));
+
+    const sourceAfterEdits = JSON.parse(
+      await readFile(path.join(createdRes.structuredContent.artifactDirectory, "artifact-source.json"), "utf8"),
+    );
+    expect(sourceAfterEdits).toMatchObject({
+      schemaVersion: 1,
+      sourcePath: path.resolve(fileA),
+      lastSyncedSha256: sha256(contentA),
+    });
+
+    // 5. sourcePath update relinks artifact-source.json to fileB
+    const chatInspectR2 = await callTool(client, "inspect_artifact", {
+      artifactDirectory: createdRes.structuredContent.artifactDirectory,
+      expectedReviewRound: 2,
+      intent: "explicit-chat-update",
+      wait: false,
+    });
+    const sourceUpdate = await callTool(client, "update_artifact", {
+      artifactDirectory: createdRes.structuredContent.artifactDirectory,
+      expectedReviewRound: 2,
+      roundToken: chatInspectR2.structuredContent.roundToken,
+      sourcePath: fileB,
+      wait: false,
+    });
+    expect(sourceUpdate.isError, sourceUpdate.content?.[0]?.text).toBeFalsy();
+    expect(sourceUpdate.structuredContent.sourcePath).toBe(path.resolve(fileB));
+
+    const sourceAfterRelink = JSON.parse(
+      await readFile(path.join(createdRes.structuredContent.artifactDirectory, "artifact-source.json"), "utf8"),
+    );
+    expect(sourceAfterRelink).toMatchObject({
+      schemaVersion: 1,
+      sourcePath: path.resolve(fileB),
+      lastSyncedSha256: sha256(contentB),
     });
   });
 });

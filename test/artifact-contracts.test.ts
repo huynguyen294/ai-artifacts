@@ -24,6 +24,7 @@ import {
 import {
   ARTIFACT_CONNECTION_FILE,
   ARTIFACT_MANIFEST_FILE,
+  ARTIFACT_SOURCE_FILE,
   MANAGED_INTEGRATION_VERSION_FILE,
   managedIntegrationVersionPath,
 } from "../src/shared/artifact-files";
@@ -199,10 +200,10 @@ describe("artifact schema v6 contract", () => {
 
 describe("integration version receipt schema v1 contract", () => {
   it("locks numeric bundled versions and accepts complete or partial receipts", () => {
-    expect(MCP_VERSION).toBe(14);
-    expect(CREATE_REVIEW_ARTIFACT_SKILL_VERSION).toBe(6);
+    expect(MCP_VERSION).toBe(15);
+    expect(CREATE_REVIEW_ARTIFACT_SKILL_VERSION).toBe(7);
     expect(WORK_SESSION_SKILL_VERSION).toBe(3);
-    expect(SKILL_VERSION).toBe(6);
+    expect(SKILL_VERSION).toBe(7);
     expect(INTEGRATION_VERSION_SCHEMA_VERSION).toBe(1);
 
     const completeReceiptWithSession = {
@@ -402,6 +403,7 @@ describe("artifact connection schema v1 contract", () => {
     const paths = artifactPaths(baseDir);
     expect(paths.connectionPath).toBe(path.join(baseDir, ARTIFACT_CONNECTION_FILE));
     expect(paths.manifestPath).toBe(path.join(baseDir, ARTIFACT_MANIFEST_FILE));
+    expect(paths.sourceLinkPath).toBe(path.join(baseDir, ARTIFACT_SOURCE_FILE));
   });
 
   it("ensures existing schema-v6 fixtures without artifact-connection.json remain valid and loadable", () => {
@@ -742,5 +744,28 @@ describe("artifact conversation schema v1 contract", () => {
     };
     expect(inspectWaitResult.roundTokenSource).toBe("submitted-review");
     expect(inspectWaitResult.session).toBeNull();
+  });
+
+  it("validates schema-v1 artifact-source records and saveArtifactToSource webview message", () => {
+    expect(contracts.ARTIFACT_SOURCE_SCHEMA_VERSION).toBe(1);
+    const parsedSource = contracts.artifactSourceSchema.parse({
+      schemaVersion: 1,
+      sourcePath: "/workspace/docs/spec.md",
+      lastSyncedSha256: "a".repeat(64),
+      updatedAt: "2026-12-09T00:00:00.000Z",
+    });
+    expect(parsedSource.sourcePath).toBe("/workspace/docs/spec.md");
+    expect(() =>
+      contracts.artifactSourceSchema.parse({
+        schemaVersion: 1,
+        sourcePath: "/workspace/docs/spec.md",
+        lastSyncedSha256: "a".repeat(64),
+        updatedAt: "2026-12-09T00:00:00.000Z",
+        extra: true,
+      }),
+    ).toThrow();
+    expect(contracts.webviewToExtensionMessageSchema.parse({ type: "saveArtifactToSource" })).toEqual({
+      type: "saveArtifactToSource",
+    });
   });
 });

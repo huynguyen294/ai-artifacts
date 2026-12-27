@@ -271,5 +271,69 @@ describe("ReviewApp Webview Component (Phase 4.5)", () => {
       expect(archivedHtml).not.toContain('title="Change artifact type"');
       expect(archivedHtml).not.toContain('title="Rename artifact"');
     });
+
+    it("renders Save / Save+Sync icon states and keeps Save enabled when review is submitted", () => {
+      const unlinkedHtml = renderToStaticMarkup(<ReviewApp initialState={createSampleReviewState()} />);
+      expect(unlinkedHtml).toContain('data-icon="save"');
+      expect(unlinkedHtml).toContain('title="Save Markdown to file…"');
+      expect(unlinkedHtml).not.toContain('data-icon="save-sync"');
+
+      const syncedSubmittedState = createSampleReviewState({
+        submission: {
+          schemaVersion: 6,
+          artifactId: "test-artifact-001",
+          reviewRound: 1,
+          reviewSessionId: "11111111-1111-4111-8111-111111111111",
+          submittedAt: "2026-11-08T00:00:00.000Z",
+          decision: "approve",
+          artifactSha256: "0".repeat(64),
+          commentsSha256: "0".repeat(64),
+        },
+        sourceLink: {
+          sourcePath: "/repo/docs/SPEC.md",
+          displayPath: "docs/SPEC.md",
+          status: "synced",
+          updatedAt: "2026-12-09T00:00:00.000Z",
+        },
+      });
+      const syncedHtml = renderToStaticMarkup(<ReviewApp initialState={syncedSubmittedState} />);
+      expect(syncedHtml).toContain('data-icon="save-sync"');
+      expect(syncedHtml).toContain("save-source-button is-linked");
+      expect(syncedHtml).toContain('title="Synced with docs/SPEC.md — Click to sync again"');
+      // Save button remains enabled after Proceed submission
+      const saveButtonTag = syncedHtml.match(/<button[^>]*save-source-button[^>]*>/)?.[0] ?? "";
+      expect(saveButtonTag).not.toContain("disabled");
+
+      const dirtyHtml = renderToStaticMarkup(
+        <ReviewApp
+          initialState={createSampleReviewState({
+            sourceLink: {
+              sourcePath: "/repo/docs/SPEC.md",
+              displayPath: "docs/SPEC.md",
+              status: "dirty",
+              hasExternalConflict: false,
+              updatedAt: "2026-12-09T00:00:00.000Z",
+            },
+          })}
+        />,
+      );
+      expect(dirtyHtml).toContain("save-source-button is-linked is-dirty");
+      expect(dirtyHtml).toContain('title="Unsynced changes — Click to sync to docs/SPEC.md"');
+
+      const missingHtml = renderToStaticMarkup(
+        <ReviewApp
+          initialState={createSampleReviewState({
+            sourceLink: {
+              sourcePath: "/repo/docs/SPEC.md",
+              displayPath: "docs/SPEC.md",
+              status: "missing",
+              updatedAt: "2026-12-09T00:00:00.000Z",
+            },
+          })}
+        />,
+      );
+      expect(missingHtml).toContain("save-source-button is-linked is-missing");
+      expect(missingHtml).toContain('title="Linked file missing — Click to recreate or Save As… (docs/SPEC.md)"');
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MarkdownBlock, ReviewComment } from "../shared/contracts";
 import { loadMermaid } from "./enhancement-loader";
 import { annotateChildren } from "./review-annotations";
@@ -10,8 +10,21 @@ type Props = {
   onCommentClick: (commentId: string, anchor: HTMLElement) => void;
 };
 
-function svgDataUri(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+export function normalizeSvgForXml(svg: string): string {
+  if (typeof document === "undefined" || typeof XMLSerializer === "undefined") {
+    return svg;
+  }
+  const template = document.createElement("template");
+  template.innerHTML = svg;
+  const svgElement = template.content.querySelector("svg");
+  if (!svgElement) {
+    return svg;
+  }
+  return new XMLSerializer().serializeToString(svgElement);
+}
+
+export function svgDataUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(normalizeSvgForXml(svg))}`;
 }
 
 export function MermaidBlock({ block, comments, onCommentClick }: Props): ReactNode {
@@ -20,6 +33,7 @@ export function MermaidBlock({ block, comments, onCommentClick }: Props): ReactN
   const [svg, setSvg] = useState<string>();
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const diagramUri = useMemo(() => (svg ? svgDataUri(svg) : undefined), [svg]);
 
   useEffect(() => {
     if (comments.length > 0 || theme === "high-contrast") setShowSource(true);
@@ -63,8 +77,14 @@ export function MermaidBlock({ block, comments, onCommentClick }: Props): ReactN
           {error && <p className="diagram-error">{error}</p>}
           <pre><code>{annotateChildren(block.text, comments, onCommentClick, true)}</code></pre>
         </>
-      ) : svg ? (
-        <div className="mermaid-diagram"><img src={svgDataUri(svg)} alt="Rendered Mermaid diagram" /></div>
+      ) : diagramUri ? (
+        <div className="mermaid-diagram">
+          <img
+            src={diagramUri}
+            alt="Rendered Mermaid diagram"
+            onError={() => setError("Mermaid could not render this diagram.")}
+          />
+        </div>
       ) : (
         <div className="enhancement-loading">Rendering diagram…</div>
       )}
